@@ -125,7 +125,7 @@ estado() {
 	for p in /sys/class/net/eth[0-9]*; do
 		[ -e "$p" ] || continue; n=${p##*/}
 		case "$n" in *.*) continue;; esac
-		command -v wl >/dev/null && wl -i "$n" ver >/dev/null 2>&1 && continue
+		which wl >/dev/null 2>&1 && wl -i "$n" ver >/dev/null 2>&1 && continue
 		s=0; [ "$(cat "$p/carrier" 2>/dev/null)" = 1 ] && s=$(cat "$p/speed" 2>/dev/null)
 		case "$s" in ''|-*) s=0;; esac
 		puertos="$puertos${puertos:+,}[\"$n\",$s]"
