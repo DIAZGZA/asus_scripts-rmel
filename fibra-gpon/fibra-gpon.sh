@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fibra GPON - supervisión del módulo SFP Huawei MA5671A
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.2"
+VERSION="1.1.3"
 NOMBRE="Fibra GPON"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -146,7 +146,7 @@ por_openssh() {
 	printf '#!/bin/sh\nprintf "%%s\\n" "$PF_PASS"\n' > "$TMP/pide"; chmod 700 "$TMP/pide"
 	PF_PASS="$PASS" SSH_ASKPASS=$TMP/pide SSH_ASKPASS_REQUIRE=force DISPLAY=:0 limite 25 /opt/bin/ssh -F /dev/null -p "$GPON_PORT" \
 		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o NumberOfPasswordPrompts=1 \
-		-o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 -o HostKeyAlgorithms=+ssh-rsa -o Ciphers=+aes128-cbc \
+		-o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa -o Ciphers=+aes128-cbc,3des-cbc -o PubkeyAuthentication=no -o PreferredAuthentications=keyboard-interactive,password \
 		"$GPON_USER@$GPON_IP" "$1" 2>"$TMP/ssh.err"
 }
 remoto() { # ejecuta en el módulo; deja el método que funciona en la configuración
@@ -158,7 +158,7 @@ remoto() { # ejecuta en el módulo; deja el método que funciona en la configura
 			[ "$GPON_METODO" = $m ] || { GPON_METODO=$m; guardar_conf; }
 			cat "$TMP/ssh.out"; rm -f "$TMP/ssh.out"; return 0
 		fi
-		if grep -qiE 'no matching|algo' "$TMP/ssh.err"; then ERR=cifrado
+		if grep -qiE 'no matching|algo|unsupported|bad key types' "$TMP/ssh.err"; then ERR=cifrado
 		elif grep -qiE 'denied|auth|password|remote closed' "$TMP/ssh.err"; then ERR=clave; echo $ERR > "$TMP/err"; return 1
 		else ERR=${ERR:-conexion}; fi
 	done
