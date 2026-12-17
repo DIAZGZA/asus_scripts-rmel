@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fibra GPON - supervisión del módulo SFP Huawei MA5671A
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.1"
+VERSION="1.1.2"
 NOMBRE="Fibra GPON"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -169,7 +169,9 @@ ORDEN='export PATH=$PATH:/opt/lantiq/bin:/usr/sbin:/sbin; echo @@pf; onu ploamsg
 fibra() {
 	bloquear fibra || return 0
 	AV=$TMP/av.fibra; : > "$AV"; ahora=$(date +%s); R=$TMP/gpon.txt; : > "$R"; metodo=ninguno; err=""; ERR=""
+	webok=0
 	if asegurar_ruta; then
+		case "$(curl -s -m 4 -o /dev/null -w "%{http_code}" "http://$GPON_IP/" 2>/dev/null)" in ""|000) ;; *) webok=1;; esac
 		if [ ! -f "$CLAVE" ]; then err="Falta la contraseña del módulo. Por SSH en el router: fibra-gpon configurar"
 		elif remoto "$ORDEN" > "$R" && [ -s "$R" ]; then
 			metodo=$GPON_METODO
@@ -264,7 +266,7 @@ fibra() {
 	{"v":"$VERSION","ts":$ahora,"metodo":"$metodo","err":"$(esc "$err")","ip":"$GPON_IP","if":"$GPON_IF","st":$g_st,"pv":$g_pv,"ln":$g_ln,"rx":$g_rx,"tx":$g_tx,"tl":$g_tl,"tc":$g_tc,"bias":$g_bi,"volt":$g_vo,"sg":$g_sg,"pll":$g_pl,"mt":$g_mt,"mf":$g_mf,"up":$g_ut,
 	"c":{"bip":$g_bip,"hec":$g_hec,"bwm":$g_bwm,"fec":$g_fec,"drop":$g_drop,"rxg":$g_rg,"txg":$g_tg},"en":$en,"ser":"$(esc "$ser")","fw":"$(esc "$fwg")","tgt":"$(esc "$tgt")",
 	"wan":{"e":"$(esc "$(nv wan0_state_t)")","ip":"$(esc "$(nv wan0_ipaddr)")","p":"$(esc "$(nv wan0_proto)")","gw":"$(esc "$(nv wan0_gateway)")"},
-	"web":$WEB,"webp":$WEB_PORT,"lan":"$(esc "$(nv lan_ipaddr)")","an":[$(avisos_json "$AV")],"hist":[$(awk '{printf "%s%s",(NR>1?",":""),$0}' "$TMP/h.fibra")],"ev":[$(eventos_json)]}
+	"web":$WEB,"webok":$webok,"webp":$WEB_PORT,"lan":"$(esc "$(nv lan_ipaddr)")","an":[$(avisos_json "$AV")],"hist":[$(awk '{printf "%s%s",(NR>1?",":""),$0}' "$TMP/h.fibra")],"ev":[$(eventos_json)]}
 	FIN
 	liberar fibra
 }

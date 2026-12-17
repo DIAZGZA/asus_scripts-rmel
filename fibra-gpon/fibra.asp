@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/fibragpon/comun.js?v=1.1.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/fibragpon/comun.js?v=1.1.2"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -70,8 +70,8 @@ function pinta(j){
 	PF.id("w").innerHTML = PF.filas([["Internet", j.wan.e === "2" ? "Conectado" : "Sin conexión"], ["Tipo", j.wan.p.toUpperCase()], ["IP pública", j.wan.ip], ["Puerta de enlace", j.wan.gw], ["Detecta luz", j.sg === null ? "–" : j.sg ? "Sí" : "No"], ["Reloj sincronizado", j.pll === null ? "–" : j.pll ? "Sí" : "No"], ["Errores nuevos", j.en === null ? "–" : PF.grande(j.en)]]);
 	var c = j.c; PF.id("k").innerHTML = PF.filas([["Tramas recibidas", PF.grande(c.rxg)], ["Tramas enviadas", PF.grande(c.txg)], ["Tramas descartadas", PF.grande(c.drop)], ["Errores de bits (BIP)", PF.grande(c.bip)], ["Cabeceras dañadas (HEC)", PF.grande(c.hec)], ["Bloques FEC sin corregir", PF.grande(c.fec)], ["Mapa de subida dañado", PF.grande(c.bwm)]]);
 	PF.id("ev").innerHTML = j.ev.length ? PF.filas(j.ev.slice().reverse().map(function(x){ return [PF.hora(x[0], 1) + "  " + PF.marca[x[1]][1], x[2]]; })) : "Todavía no hay avisos.";
-	var u = "http://" + (j.lan || location.hostname) + ":" + j.webp + "/"; PF.id("b_web").value = j.web ? "Cerrar su web" : "Abrir su web";
-	PF.id("web").innerHTML = j.web ? (j["if"] === "br0" ? "El módulo está en tu red local: " + PF.e(j.ip) : "Web del módulo, solo desde tu red: <a href=\"" + PF.e(u) + "\" target=\"_blank\" style=\"color:#7cc4ff\">" + PF.e(u) + "</a>") : "Puedes abrir la web propia del módulo, solo para tu red local. Si funciona bien, no cambies nada allí.";
+	var u = "http://" + (j.lan || location.hostname) + ":" + j.webp + "/"; PF.id("b_web").value = j.web ? "Cerrar su web" : "Abrir su web"; PF.id("b_web").style.display = j.webok || j.web ? "" : "none";
+	PF.id("web").innerHTML = !j.webok ? "Este módulo no tiene web propia: se gestiona solo por SSH." + (j.web ? " Cierra el acceso con el botón." : "") : j.web ? (j["if"] === "br0" ? "El módulo está en tu red local: " + PF.e(j.ip) : "Web del módulo, solo desde tu red: <a href=\"" + PF.e(u) + "\" target=\"_blank\" style=\"color:#7cc4ff\">" + PF.e(u) + "</a>") : "Puedes abrir la web propia del módulo, solo para tu red local. Si funciona bien, no cambies nada allí.";
 }
 function carga(){ PF.leer("fibra.json", pinta, function(){ if(!D) PF.id("pf_msg").textContent = "Todavía no hay datos. Configura el acceso por SSH en el router con: /jffs/addons/fibragpon/fibra-gpon.sh configurar"; }); }
 function pide(b, a, s){ PF.pedir(b, a, "fibra.json", D ? D.ts : 0, pinta, s); }
