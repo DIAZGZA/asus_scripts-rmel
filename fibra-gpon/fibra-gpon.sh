@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fibra GPON - supervisión del módulo SFP Huawei MA5671A
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.0"
+VERSION="1.1.1"
 NOMBRE="Fibra GPON"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -264,7 +264,7 @@ fibra() {
 	{"v":"$VERSION","ts":$ahora,"metodo":"$metodo","err":"$(esc "$err")","ip":"$GPON_IP","if":"$GPON_IF","st":$g_st,"pv":$g_pv,"ln":$g_ln,"rx":$g_rx,"tx":$g_tx,"tl":$g_tl,"tc":$g_tc,"bias":$g_bi,"volt":$g_vo,"sg":$g_sg,"pll":$g_pl,"mt":$g_mt,"mf":$g_mf,"up":$g_ut,
 	"c":{"bip":$g_bip,"hec":$g_hec,"bwm":$g_bwm,"fec":$g_fec,"drop":$g_drop,"rxg":$g_rg,"txg":$g_tg},"en":$en,"ser":"$(esc "$ser")","fw":"$(esc "$fwg")","tgt":"$(esc "$tgt")",
 	"wan":{"e":"$(esc "$(nv wan0_state_t)")","ip":"$(esc "$(nv wan0_ipaddr)")","p":"$(esc "$(nv wan0_proto)")","gw":"$(esc "$(nv wan0_gateway)")"},
-	"web":$WEB,"webp":$WEB_PORT,"an":[$(avisos_json "$AV")],"hist":[$(awk '{printf "%s%s",(NR>1?",":""),$0}' "$TMP/h.fibra")],"ev":[$(eventos_json)]}
+	"web":$WEB,"webp":$WEB_PORT,"lan":"$(esc "$(nv lan_ipaddr)")","an":[$(avisos_json "$AV")],"hist":[$(awk '{printf "%s%s",(NR>1?",":""),$0}' "$TMP/h.fibra")],"ev":[$(eventos_json)]}
 	FIN
 	liberar fibra
 }
