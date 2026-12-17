@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fibra GPON - supervisión del módulo SFP Huawei MA5671A
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.3"
+VERSION="1.1.4"
 NOMBRE="Fibra GPON"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -140,14 +140,15 @@ asegurar_ruta() {
 	if [ "$GPON_IF" = br0 ]; then detectar; return $?; fi
 	ERR="El módulo no contesta en $GPON_IP por $GPON_IF. Si acabas de reiniciarlo, espera 2 minutos."; return 1
 }
-por_dbclient() { DROPBEAR_PASSWORD="$PASS" HOME=$TMP limite 25 dbclient -y -y -p "$GPON_PORT" "$GPON_USER@$GPON_IP" "$1" 2>"$TMP/ssh.err"; }
+por_dbclient() { ( export DROPBEAR_PASSWORD="$PASS" HOME=$TMP; limite 25 dbclient -y -y -p "$GPON_PORT" "$GPON_USER@$GPON_IP" "$1" < /dev/null 2>"$TMP/ssh.err" ); }
 por_openssh() {
 	[ -x /opt/bin/ssh ] || { echo "no matching: falta openssh-client" > "$TMP/ssh.err"; return 1; }
 	printf '#!/bin/sh\nprintf "%%s\\n" "$PF_PASS"\n' > "$TMP/pide"; chmod 700 "$TMP/pide"
-	PF_PASS="$PASS" SSH_ASKPASS=$TMP/pide SSH_ASKPASS_REQUIRE=force DISPLAY=:0 limite 25 /opt/bin/ssh -F /dev/null -p "$GPON_PORT" \
-		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o NumberOfPasswordPrompts=1 \
-		-o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa -o Ciphers=+aes128-cbc,3des-cbc -o PubkeyAuthentication=no -o PreferredAuthentications=keyboard-interactive,password \
-		"$GPON_USER@$GPON_IP" "$1" 2>"$TMP/ssh.err"
+	( export PF_PASS="$PASS" SSH_ASKPASS="$TMP/pide" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
+	  limite 25 /opt/bin/ssh -F /dev/null -p "$GPON_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+		-o ConnectTimeout=8 -o NumberOfPasswordPrompts=1 -o BatchMode=no -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive \
+		-o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -o Ciphers=+aes128-cbc \
+		"$GPON_USER@$GPON_IP" "$1" < /dev/null 2>"$TMP/ssh.err" )
 }
 remoto() { # ejecuta en el módulo; deja el método que funciona en la configuración
 	PASS=$(cat "$CLAVE" 2>/dev/null); ERR=""
