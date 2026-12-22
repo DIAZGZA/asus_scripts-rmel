@@ -1,0 +1,25 @@
+<svg width="580" height="168" viewBox="0 0 580 168" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a2436"/><stop offset="0.55" stop-color="#154a52"/><stop offset="1" stop-color="#2F3A3E"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ee0b0"/><stop offset="1" stop-color="#1f6fff"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="580" height="168" rx="18" fill="url(#bg)"/>
+  <!-- escudo con sello (check) y candado -->
+  <g transform="translate(34,30)">
+    <path d="M54 4l40 14v26c0 24-16 42-40 50C30 86 14 68 14 44V18z" fill="url(#shield)" stroke="#0a2436" stroke-width="2.5"/>
+    <circle cx="54" cy="42" r="16" fill="#ffffff" opacity="0.96"/>
+    <path d="M46 42l6 6 12-12" fill="none" stroke="#156a3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="42" y="60" width="24" height="18" rx="4" fill="#ffffff" opacity="0.96"/>
+    <path d="M48 60v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#ffffff" stroke-width="4"/>
+    <circle cx="54" cy="69" r="3.2" fill="#156a3a"/>
+  </g>
+  <!-- textos -->
+  <text x="150" y="68" font-family="Arial, sans-serif" font-size="52" font-weight="bold" fill="#ffffff">LocalCA</text>
+  <text x="152" y="96" font-family="Arial, sans-serif" font-size="19" fill="#bfe0d8">Autoridad de Certificacion + Let's Encrypt</text>
+  <text x="152" y="122" font-family="Arial, sans-serif" font-size="15" fill="#8ab0a0">CA local (cliente mTLS / servidor) &#183; ACME DNS-01 &#183; for Entware Add-ons</text>
+  <text x="556" y="156" text-anchor="end" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#5f7a88">DIAZGZA</text>
+</svg>

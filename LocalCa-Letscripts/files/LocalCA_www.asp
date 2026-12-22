@@ -1,0 +1,309 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=Edge"/>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="-1">
+<link rel="shortcut icon" href="images/favicon.png">
+<link rel="icon" href="images/favicon.png">
+<title>LocalCA - Autoridad de Certificacion</title>
+<link rel="stylesheet" type="text/css" href="index_style.css">
+<link rel="stylesheet" type="text/css" href="form_style.css">
+<style>
+#lc_wrap{width:760px}
+.lc-head{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0a2436 0%,#154a52 55%,#4D595D 140%);border-radius:10px;padding:12px 16px;margin-bottom:6px;color:#fff}
+.lc-head .lc-logo{display:flex;align-items:center;gap:12px}
+.lc-head h1{font:bolder 22px Arial;margin:0;color:#fff}
+.lc-head .lc-sub{font:11px Arial;color:#bfe0d8;margin-top:2px}
+.lc-sys{font:12px Arial;text-align:right;color:#dce6f5;line-height:1.5}
+.lc-sys b{color:#fff}
+.lc-sig{font:10px Arial;color:#8ab0a0;text-align:right;margin:0 2px 10px 0}
+.lc-cards{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.lc-card{flex:1;min-width:220px;background:#4D595D;border-radius:10px;padding:10px 12px;color:#fff}
+.lc-card h3{font:bolder 13px Arial;margin:0 0 6px;color:#cfe3f5;border-bottom:1px solid #6b8fa3;padding-bottom:4px}
+.lc-card .lc-kv{font:12px Arial;margin:2px 0;color:#e6edf3}
+.lc-card .lc-kv b{color:#fff}
+.lc-ok{color:#2ecc40;font-weight:bolder}.lc-no{color:#ff851b;font-weight:bolder}
+.lc-bar{display:flex;align-items:center;gap:8px;margin:4px 0 12px;font:12px Arial;color:#fff;flex-wrap:wrap}
+.lc-btn{background:#2F3A3E;border:1px solid #000;color:#fff;border-radius:6px;padding:5px 11px;cursor:pointer;font:bolder 12px Arial}
+.lc-btn:hover{background:#475A5F}
+.lc-btn.p{background:#156a3a;border-color:#0c3b20}.lc-btn.p:hover{background:#1f8f50}
+.lc-btn.d{background:#7a2230;border-color:#45121a}.lc-btn.d:hover{background:#a12e40}
+.lc-sec{background:#4D595D;border-radius:10px;padding:10px 12px;margin-bottom:12px;color:#fff}
+.lc-sec h2{font:bolder 14px Arial;margin:0 0 8px;color:#fff;border-bottom:1px solid #6b8fa3;padding-bottom:5px}
+.lc-tbl{width:100%;border-collapse:collapse;font:12px Arial}
+.lc-tbl th{background:#2F3A3E;color:#fff;padding:5px;font:bolder 11px Arial;text-align:left;border-bottom:1px solid #6b8fa3}
+.lc-tbl td{padding:5px;border-bottom:1px solid #3a474c;color:#e6edf3;vertical-align:middle}
+.lc-tbl tr:hover td{background:#56676d}
+.lc-badge{display:inline-block;padding:1px 7px;border-radius:10px;font:bolder 10px Arial;color:#fff}
+.lc-b-srv{background:#1f6fff}.lc-b-cli{background:#8e44ad}.lc-b-le{background:#156a3a}.lc-b-otro{background:#9aa5ab}
+.lc-st-ok{color:#2ecc40;font-weight:bolder}.lc-st-rev{color:#ff6b6b;font-weight:bolder;text-decoration:line-through}
+.lc-note{background:#3a474c;border-left:3px solid #ffd21f;border-radius:5px;padding:8px 10px;font:11px Arial;color:#dce6f5;margin-bottom:12px}
+.lc-note code{font-family:Consolas,monospace;color:#ffe58a}
+.lc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+</style>
+<script language="JavaScript" type="text/javascript" src="/js/jquery.js"></script>
+<script language="JavaScript" type="text/javascript" src="/js/httpApi.js"></script>
+<script language="JavaScript" type="text/javascript" src="/state.js"></script>
+<script language="JavaScript" type="text/javascript" src="/general.js"></script>
+<script language="JavaScript" type="text/javascript" src="/popup.js"></script>
+<script language="JavaScript" type="text/javascript" src="/help.js"></script>
+<script language="JavaScript" type="text/javascript" src="/client_function.js"></script>
+<script language="JavaScript" type="text/javascript" src="/validator.js"></script>
+<script>
+var $j = jQuery;
+var localca = null;
+var lc_timer = null;
+
+function lc_esc(x){return (""+(x==null?"":x)).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+
+function lc_render(){
+	if(!localca) return;
+	// tarjeta CA
+	var ca=localca.ca||{};
+	var caH='';
+	if(ca.exists){
+		caH ='<div class="lc-kv">Estado: <b class="lc-ok">Activa</b></div>';
+		caH+='<div class="lc-kv">Nombre: <b>'+lc_esc(ca.name)+'</b></div>';
+		caH+='<div class="lc-kv">Caduca: <b>'+lc_esc(ca.expiry)+'</b></div>';
+		caH+='<div class="lc-kv" style="margin-top:6px"><a class="lc-btn" href="/ext/LocalCA/rootCA.crt" download="rootCA.crt">&#8681; Descargar CA raiz (.crt)</a></div>';
+	}else{
+		caH ='<div class="lc-kv">Estado: <b class="lc-no">Sin CA</b></div>';
+		caH+='<div class="lc-kv" style="margin-top:6px"><button type="button" class="lc-btn p" onclick="lc_cainit();">Crear CA raiz</button></div>';
+	}
+	$j("#lc_ca").html(caH);
+	// tarjeta ACME / Let's Encrypt
+	var ac=localca.acme||{};
+	var acH ='<div class="lc-kv">acme.sh: <b class="'+(ac.installed?'lc-ok">instalado '+lc_esc(ac.version):'lc-no">no instalado')+'</b></div>';
+	acH+='<div class="lc-kv">Proveedor DNS: <b>'+(ac.dns?lc_esc(ac.dns):'-')+'</b></div>';
+	acH+='<div class="lc-kv">Credenciales: <b class="'+(ac.dnsok?'lc-ok">configuradas':'lc-no">sin configurar')+'</b></div>';
+	$j("#lc_acme").html(acH);
+	// tarjeta proxy
+	var px=localca.proxy||{};
+	var pxH ='<div class="lc-kv">Backend: <b>'+lc_esc(px.backend||'none')+'</b></div>';
+	pxH+='<div class="lc-kv">Destino: <b>'+(px.dir?lc_esc(px.dir):'-')+'</b></div>';
+	pxH+='<div class="lc-kv" style="margin-top:6px"><button type="button" class="lc-btn" onclick="lc_setproxy();">Cambiar backend</button></div>';
+	$j("#lc_proxy").html(pxH);
+	// tabla de certificados
+	var certs=localca.certs||[];
+	var rows='';
+	if(!certs.length){
+		rows='<tr><td colspan="5" style="text-align:center;color:#9fb3c8">No hay certificados emitidos todavia.</td></tr>';
+	}
+	for(var i=0;i<certs.length;i++){
+		var c=certs[i];
+		var tb={servidor:'lc-b-srv',cliente:'lc-b-cli',letsencrypt:'lc-b-le'}[c.type]||'lc-b-otro';
+		var stc=(c.status==='revocado')?'lc-st-rev':'lc-st-ok';
+		var acts='';
+		if(c.status!=='revocado' && c.src==='ca'){ acts+='<button type="button" class="lc-btn d" onclick="lc_revoke(\''+lc_esc(c.cn)+'\');">Revocar</button> '; }
+		if((px.backend&&px.backend!=='none')){ acts+='<button type="button" class="lc-btn" onclick="lc_deploy(\''+lc_esc(c.cn)+'\');">Desplegar</button> '; }
+		if(c.type==='cliente' && c.p12){ acts+='<span style="font:10px Arial;color:#9fb3c8">.p12 en router</span>'; }
+		rows+='<tr><td><b>'+lc_esc(c.cn)+'</b></td>'
+			+'<td><span class="lc-badge '+tb+'">'+lc_esc(c.type)+'</span></td>'
+			+'<td>'+lc_esc(c.expiry||'-')+'</td>'
+			+'<td class="'+stc+'">'+lc_esc(c.status)+'</td>'
+			+'<td>'+acts+'</td></tr>';
+	}
+	$j("#lc_certs").html(rows);
+	$j("#lc_model").html(lc_esc(localca.model||''));
+	$j("#lc_time").html(lc_esc(localca.time||''));
+}
+
+function lc_fetch(){
+	$j.ajax({url:"/ext/LocalCA/localca_data.js",dataType:"script",cache:false,
+		success:function(){ localca=(typeof window.localca!="undefined")?window.localca:localca; lc_render();
+			$j("#lc_live").html('<span class="lc-dot" style="background:#2ecc40"></span>datos al dia'); },
+		error:function(){ $j("#lc_live").html('<span class="lc-dot" style="background:#ff6b6b"></span>sin datos'); }});
+}
+
+// --- acciones (via nvram LocalCA_action + service-event) ---
+function lc_action(payload, wait, reloadMs){
+	document.form.LocalCA_action.value=payload;
+	document.form.action_script.value="start_LocalCAaction";
+	document.form.action_mode.value="apply";
+	document.form.action_wait.value=""+wait;
+	if(typeof showLoading==="function") showLoading(wait);
+	document.form.submit();
+	setTimeout(function(){ lc_fetch(); }, reloadMs||((wait+2)*1000));
+}
+function lc_cainit(){
+	var n=prompt("Nombre de la CA raiz:", "LocalCA DIAZGZA Root"); if(n===null) return;
+	lc_action("cainit|"+n+"|", 10);
+}
+function lc_issueServer(){
+	var cn=prompt("Nombre (CN) del servidor, p.ej. ha.diazgza.click:",""); if(!cn) return;
+	var san=prompt("SAN adicionales separados por coma (comodin/IP), opcional:\np.ej. *.diazgza.click,192.168.50.254",""); if(san===null) san="";
+	lc_action("server|"+cn+"|"+san, 10);
+}
+function lc_issueClient(){
+	var cn=prompt("Nombre (CN) del cliente, p.ej. iPhone-DIAZGZA:",""); if(!cn) return;
+	alert("Se generara un .p12 con contrasena aleatoria.\nPara obtener la contrasena desde SSH:\n  LocalCA p12pass "+cn);
+	lc_action("client|"+cn+"|", 10);
+}
+function lc_issueLE(){
+	if(!localca||!localca.acme||!localca.acme.dnsok){
+		alert("Primero configura las credenciales DNS por SSH:\n  LocalCA acmedns dns_dynu <ClientId> <Secret>");
+		return;
+	}
+	var dom=prompt("Dominio principal, p.ej. diazgza.click:",""); if(!dom) return;
+	var extra=prompt("Dominios adicionales (comodin), opcional:\np.ej. *.diazgza.click",""); if(extra===null) extra="";
+	if(!confirm("Emitir certificado Let's Encrypt para "+dom+" "+extra+"?\nPuede tardar 1-2 min por la propagacion DNS.")) return;
+	lc_action("leissue|"+dom+"|"+extra, 120, 125000);
+}
+function lc_revoke(cn){
+	if(!confirm("Revocar el certificado de "+cn+"? Esta accion no se puede deshacer.")) return;
+	lc_action("revoke|"+cn+"|", 10);
+}
+function lc_deploy(cn){
+	if(!confirm("Desplegar el certificado de "+cn+" al proxy?")) return;
+	lc_action("deploy|"+cn+"|", 10);
+}
+function lc_setproxy(){
+	var b=prompt("Backend de proxy: caddy, npm o none","none"); if(!b) return;
+	lc_action("proxy|"+b+"|", 8);
+}
+
+// --- version / actualizacion ---
+function lc_loadver(){
+	$j.ajax({url:"/ext/LocalCA/detect_version.js",dataType:"script",cache:false,
+		success:function(){ lc_showver(); }, error:function(){}});
+}
+function lc_showver(){
+	var loc=(typeof verLocalCALocal!="undefined")?verLocalCALocal:"?";
+	var srv=(typeof verLocalCAServer!="undefined")?verLocalCAServer:"";
+	var upd=(typeof verLocalCAUpdate!="undefined")?verLocalCAUpdate:"none";
+	var h='Version <b>'+lc_esc(loc)+'</b>';
+	if(upd==="available"){
+		h+=' &middot; <span style="color:#ffd21f">&#9888; actualizacion: '+lc_esc(srv)+'</span> <button type="button" class="lc-btn" onclick="lc_doupdate();">&#8681; Actualizar</button>';
+	}else{
+		h+=' &middot; <span style="color:#2ecc40">al dia</span>';
+	}
+	$j("#lc_ver").html(h);
+}
+function lc_checkupdate(){
+	$j("#lc_ver").html('Buscando actualizaciones...');
+	if(typeof showLoading==="function") showLoading(8);
+	document.form.action_script.value="start_LocalCAcheckupdate";
+	document.form.action_mode.value="apply";
+	document.form.action_wait.value="8";
+	document.form.submit();
+	setTimeout(lc_loadver, 9000);
+}
+function lc_doupdate(){
+	if(!confirm("Descargar e instalar la ultima version de LocalCA?")) return;
+	if(typeof showLoading==="function") showLoading(25);
+	document.form.action_script.value="start_LocalCAdoupdate";
+	document.form.action_mode.value="apply";
+	document.form.action_wait.value="25";
+	document.form.submit();
+	setTimeout(function(){ location.reload(); }, 26000);
+}
+
+function initial(){
+	show_menu();
+	lc_loadver();
+	lc_fetch();
+	lc_timer=setInterval(lc_fetch, 8000);
+}
+</script>
+</head>
+<body onload="initial();">
+<div id="TopBanner"></div>
+<div id="Loading" class="popup_bg"></div>
+<iframe name="hidden_frame" id="hidden_frame" src="about:blank" width="0" height="0" frameborder="0"></iframe>
+<form method="post" name="form" id="ruleForm" action="/start_apply.htm" target="hidden_frame">
+<input type="hidden" name="current_page" value="">
+<input type="hidden" name="next_page" value="">
+<input type="hidden" name="modified" value="0">
+<input type="hidden" name="action_mode" value="apply">
+<input type="hidden" name="action_wait" value="5">
+<input type="hidden" name="first_time" value="">
+<input type="hidden" name="action_script" value="">
+<input type="hidden" name="LocalCA_action" value="">
+<input type="hidden" name="preferred_lang" id="preferred_lang" value="<% nvram_get("preferred_lang"); %>">
+<input type="hidden" name="firmver" value="<% nvram_get("firmver"); %>">
+<input type="hidden" name="lan_ipaddr" value="<% nvram_get("lan_ipaddr"); %>">
+<table class="content" align="center" cellpadding="0" cellspacing="0">
+<tr>
+<td width="17">&nbsp;</td>
+<td valign="top" width="202">
+<div id="mainMenu"></div>
+<div id="subMenu"></div></td>
+<td valign="top">
+<div id="tabMenu" class="submenuBlock"></div>
+<table width="98%" border="0" align="left" cellpadding="0" cellspacing="0">
+<tr>
+<td align="left" valign="top">
+<table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle">
+<tr>
+<td bgcolor="#4D595D" colspan="3" valign="top">
+<div id="lc_wrap">
+
+<div class="lc-head">
+	<div class="lc-logo">
+		<svg width="54" height="54" viewBox="0 0 54 54" xmlns="http://www.w3.org/2000/svg">
+			<defs><linearGradient id="lcg" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0" stop-color="#2ee0b0"/><stop offset="1" stop-color="#1f6fff"/></linearGradient></defs>
+			<path d="M27 3l20 7v13c0 12-8 21-20 25C15 44 7 35 7 23V10z" fill="url(#lcg)" stroke="#0a2436" stroke-width="1.5"/>
+			<circle cx="27" cy="22" r="8" fill="#fff" opacity="0.95"/>
+			<path d="M23 22l3 3 6-6" fill="none" stroke="#156a3a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+			<rect x="21" y="31" width="12" height="9" rx="2" fill="#fff" opacity="0.95"/>
+			<path d="M24 31v-2a3 3 0 0 1 6 0v2" fill="none" stroke="#fff" stroke-width="2"/>
+			<circle cx="27" cy="35.5" r="1.6" fill="#156a3a"/>
+		</svg>
+		<div>
+			<h1>LocalCA</h1>
+			<div class="lc-sub">Autoridad de Certificacion + Let's Encrypt &middot; for Entware Add-ons</div>
+		</div>
+	</div>
+	<div class="lc-sys">
+		<div id="lc_model">&nbsp;</div>
+		<div>Actualizado: <b id="lc_time">&nbsp;</b></div>
+		<div id="lc_live" style="margin-top:3px"><span class="lc-dot" style="background:#9aa5ab"></span>conectando...</div>
+	</div>
+</div>
+<div class="lc-sig">by DIAZGZA</div>
+
+<div class="lc-bar">
+	<button type="button" class="lc-btn p" onclick="lc_issueServer();">+ Cert servidor</button>
+	<button type="button" class="lc-btn p" onclick="lc_issueClient();">+ Cert cliente (.p12)</button>
+	<button type="button" class="lc-btn p" onclick="lc_issueLE();">+ Let's Encrypt</button>
+	<span style="margin-left:auto"></span>
+	<span id="lc_ver" style="color:#cfe0ff">&nbsp;</span>
+	<button type="button" class="lc-btn" onclick="lc_checkupdate();">&#8635; Buscar actualizaciones</button>
+</div>
+
+<div class="lc-cards">
+	<div class="lc-card"><h3>CA raiz</h3><div id="lc_ca"></div></div>
+	<div class="lc-card"><h3>Let's Encrypt (DNS-01)</h3><div id="lc_acme"></div></div>
+	<div class="lc-card"><h3>Proxy</h3><div id="lc_proxy"></div></div>
+</div>
+
+<div class="lc-note">
+	<b>Credenciales DNS y seguridad:</b> por seguridad las claves de API del proveedor DNS y la clave privada de la CA <b>solo</b> se guardan en el router (permisos 600) y no se muestran aqui.
+	Configura el DNS por SSH: <code>LocalCA acmedns dns_dynu &lt;ClientId&gt; &lt;Secret&gt;</code>.
+	La contrasena de un <code>.p12</code> de cliente: <code>LocalCA p12pass &lt;nombre&gt;</code>.
+</div>
+
+<div class="lc-sec">
+	<h2>Certificados emitidos</h2>
+	<table class="lc-tbl">
+		<thead><tr><th>Nombre (CN)</th><th style="width:90px">Tipo</th><th style="width:170px">Caduca</th><th style="width:90px">Estado</th><th style="width:180px">Acciones</th></tr></thead>
+		<tbody id="lc_certs"></tbody>
+	</table>
+</div>
+
+</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</form>
+</body>
+</html>

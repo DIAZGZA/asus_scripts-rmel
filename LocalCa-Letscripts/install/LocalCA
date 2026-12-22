@@ -1,0 +1,683 @@
+#!/bin/sh
+
+##############################################################
+##                                                          ##
+##    LocalCA - Autoridad de Certificacion + Let's Encrypt  ##
+##       CA local (cliente mTLS / servidor) + ACME DNS-01   ##
+##                                                          ##
+##          for Entware Add-ons - by DIAZGZA                ##
+##  github.com/DIAZGZA/asus_scripts-rmel LocalCa-Letscripts ##
+##                                                          ##
+##############################################################
+
+### Variables ###
+readonly SCRIPT_NAME="LocalCA"
+readonly SCRIPT_VERSION="v0.1.0"
+readonly SCRIPT_BRANCH="main"
+readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
+readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
+readonly CA_DIR="$SCRIPT_DIR/ca"
+readonly CERTS_DIR="$SCRIPT_DIR/certs"
+readonly CA_CNF="$CA_DIR/openssl.cnf"
+readonly OPENSSL="/usr/sbin/openssl"
+readonly ACME_HOME="$SCRIPT_DIR/acme"
+readonly ACME="$ACME_HOME/acme.sh"
+readonly ACME_CONF="$SCRIPT_DIR/acme.conf"
+readonly PROXY_CONF="$SCRIPT_DIR/proxy.conf"
+readonly SCRIPT_WEBPAGE_DIR="$(readlink /www/user)"
+readonly SCRIPT_WEB_DIR="$SCRIPT_WEBPAGE_DIR/$SCRIPT_NAME"
+readonly WEBDATA_FILE="$SCRIPT_DIR/localca_data.js"
+# CA ACME: letsencrypt | letsencrypt_test (staging) | zerossl
+ACME_CA_SERVER="letsencrypt"
+# duraciones (dias)
+CA_DAYS=3650
+LEAF_DAYS=825
+### ###
+
+### Colores ###
+CLEARFORMAT="\\e[0m"; BOLD="\\e[1m"; ERR="\\e[31m"; WARN="\\e[33m"; PASS="\\e[32m"; INFO="\\e[36m"
+### ###
+
+Print_Output(){
+	# $1 true=a consola  $2 color  $3 texto
+	if [ "$1" = "true" ]; then printf "${2}%b${CLEARFORMAT}\\n" "$3"; fi
+	logger -t "$SCRIPT_NAME" "$(printf "%b" "$3" | sed 's/\\\\e\[[0-9;]*m//g')"
+}
+
+Create_Dirs(){
+	for d in "$SCRIPT_DIR" "$CA_DIR" "$CA_DIR/newcerts" "$CA_DIR/crl" "$CERTS_DIR"; do
+		[ ! -d "$d" ] && mkdir -p "$d"
+	done
+	[ -n "$SCRIPT_WEBPAGE_DIR" ] && [ ! -d "$SCRIPT_WEB_DIR" ] && mkdir -p "$SCRIPT_WEB_DIR"
+	chmod 700 "$CA_DIR"
+}
+
+# Escapa comillas/barras para JSON
+Json_Escape(){
+	printf '%s' "$1" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g'
+}
+
+Have_Binary(){ type "$1" >/dev/null 2>&1; }
+
+# Escribe la configuracion de openssl (idempotente)
+Write_Config(){
+	cat > "$CA_CNF" <<EOF
+[ ca ]
+default_ca = CA_default
+
+[ CA_default ]
+dir               = $CA_DIR
+certs             = \$dir
+new_certs_dir     = \$dir/newcerts
+database          = \$dir/index.txt
+serial            = \$dir/serial
+RANDFILE          = \$dir/.rand
+certificate       = \$dir/rootCA.crt
+private_key       = \$dir/rootCA.key
+crlnumber         = \$dir/crlnumber
+crl               = \$dir/crl/crl.pem
+default_md        = sha256
+default_days      = $LEAF_DAYS
+default_crl_days  = 30
+policy            = policy_any
+copy_extensions   = copy
+unique_subject    = no
+
+[ policy_any ]
+commonName              = supplied
+countryName             = optional
+stateOrProvinceName     = optional
+organizationName        = optional
+organizationalUnitName  = optional
+emailAddress            = optional
+
+[ req ]
+default_bits        = 2048
+distinguished_name  = req_dn
+string_mask         = utf8only
+default_md          = sha256
+prompt              = no
+
+[ req_dn ]
+commonName = Common Name
+
+[ v3_ca ]
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always,issuer
+basicConstraints = critical, CA:true
+keyUsage = critical, digitalSignature, cRLSign, keyCertSign
+
+[ server_ext ]
+basicConstraints = CA:FALSE
+nsCertType = server
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer
+crlDistributionPoints = URI:http://%CRLHOST%/LocalCA/crl.pem
+
+[ client_ext ]
+basicConstraints = CA:FALSE
+nsCertType = client, email
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = clientAuth, emailProtection
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer
+crlDistributionPoints = URI:http://%CRLHOST%/LocalCA/crl.pem
+
+[ crl_ext ]
+authorityKeyIdentifier = keyid:always
+EOF
+	# host para el punto de distribucion de CRL (IP LAN del router por defecto)
+	CRLHOST="$(nvram get lan_ipaddr 2>/dev/null):8080"
+	[ -z "$CRLHOST" ] && CRLHOST="router.local:8080"
+	sed -i "s~%CRLHOST%~$CRLHOST~g" "$CA_CNF"
+}
+
+# ---- Inicializa la CA raiz ----
+CA_Init(){
+	Create_Dirs
+	if [ -f "$CA_DIR/rootCA.key" ]; then
+		Print_Output true "$WARN" "Ya existe una CA raiz en $CA_DIR. Borrala a mano si quieres recrearla."
+		return 1
+	fi
+	CANAME="${1:-LocalCA DIAZGZA Root}"
+	Print_Output true "$INFO" "Generando CA raiz: $CANAME (RSA 4096, $CA_DAYS dias)"
+	Write_Config
+	touch "$CA_DIR/index.txt"
+	[ ! -f "$CA_DIR/serial" ] && echo 1000 > "$CA_DIR/serial"
+	[ ! -f "$CA_DIR/crlnumber" ] && echo 1000 > "$CA_DIR/crlnumber"
+	"$OPENSSL" genrsa -out "$CA_DIR/rootCA.key" 4096 2>/dev/null
+	chmod 600 "$CA_DIR/rootCA.key"
+	"$OPENSSL" req -config "$CA_CNF" -new -x509 -sha256 -days "$CA_DAYS" \
+		-key "$CA_DIR/rootCA.key" -out "$CA_DIR/rootCA.crt" \
+		-subj "/CN=$CANAME/O=DIAZGZA" -extensions v3_ca 2>/dev/null
+	Gen_CRL
+	Print_Output true "$PASS" "CA raiz creada. Certificado publico: $CA_DIR/rootCA.crt (instalalo en tus equipos)"
+}
+
+# ---- Emite un certificado de SERVIDOR ----  $1=CN  $2=SANs extra (coma)
+Issue_Server(){
+	CN="$1"; EXTRA="$2"
+	[ -z "$CN" ] && { Print_Output true "$ERR" "Falta el nombre (CN)"; return 1; }
+	[ ! -f "$CA_DIR/rootCA.key" ] && { Print_Output true "$ERR" "No hay CA. Ejecuta: $SCRIPT_NAME cainit"; return 1; }
+	OUT="$CERTS_DIR/$CN"; mkdir -p "$OUT"
+	# SAN: el CN como DNS + extras
+	SAN="DNS:$CN"
+	if [ -n "$EXTRA" ]; then
+		OLDIFS="$IFS"; IFS=','
+		for s in $EXTRA; do
+			s="$(echo "$s" | tr -d ' ')"
+			case "$s" in *[0-9].[0-9]*) SAN="$SAN,IP:$s" ;; *) SAN="$SAN,DNS:$s" ;; esac
+		done
+		IFS="$OLDIFS"
+	fi
+	Print_Output true "$INFO" "Emitiendo cert de SERVIDOR para $CN (SAN: $SAN)"
+	"$OPENSSL" genrsa -out "$OUT/$CN.key" 2048 2>/dev/null
+	chmod 600 "$OUT/$CN.key"
+	"$OPENSSL" req -config "$CA_CNF" -new -key "$OUT/$CN.key" -out "$OUT/$CN.csr" \
+		-subj "/CN=$CN/O=DIAZGZA" -addext "subjectAltName=$SAN" 2>/dev/null
+	"$OPENSSL" ca -config "$CA_CNF" -batch -days "$LEAF_DAYS" -notext \
+		-extensions server_ext -in "$OUT/$CN.csr" -out "$OUT/$CN.crt" 2>/dev/null
+	cat "$OUT/$CN.crt" "$CA_DIR/rootCA.crt" > "$OUT/$CN-fullchain.crt"
+	Print_Output true "$PASS" "Servidor: $OUT/$CN.crt (+ .key, -fullchain.crt)"
+}
+
+# ---- Emite un certificado de CLIENTE (mTLS) + .p12 ----  $1=CN  $2=pass_p12
+Issue_Client(){
+	CN="$1"; P12PASS="$2"
+	[ -z "$CN" ] && { Print_Output true "$ERR" "Falta el nombre (CN)"; return 1; }
+	[ ! -f "$CA_DIR/rootCA.key" ] && { Print_Output true "$ERR" "No hay CA. Ejecuta: $SCRIPT_NAME cainit"; return 1; }
+	[ -z "$P12PASS" ] && P12PASS="$("$OPENSSL" rand -hex 8)"
+	OUT="$CERTS_DIR/$CN"; mkdir -p "$OUT"
+	Print_Output true "$INFO" "Emitiendo cert de CLIENTE para $CN"
+	"$OPENSSL" genrsa -out "$OUT/$CN.key" 2048 2>/dev/null
+	chmod 600 "$OUT/$CN.key"
+	"$OPENSSL" req -config "$CA_CNF" -new -key "$OUT/$CN.key" -out "$OUT/$CN.csr" \
+		-subj "/CN=$CN/O=DIAZGZA" 2>/dev/null
+	"$OPENSSL" ca -config "$CA_CNF" -batch -days "$LEAF_DAYS" -notext \
+		-extensions client_ext -in "$OUT/$CN.csr" -out "$OUT/$CN.crt" 2>/dev/null
+	"$OPENSSL" pkcs12 -export -out "$OUT/$CN.p12" -inkey "$OUT/$CN.key" \
+		-in "$OUT/$CN.crt" -certfile "$CA_DIR/rootCA.crt" -passout "pass:$P12PASS" 2>/dev/null
+	chmod 600 "$OUT/$CN.p12"
+	echo "$P12PASS" > "$OUT/password.txt"; chmod 600 "$OUT/password.txt"
+	Print_Output true "$PASS" "Cliente: $OUT/$CN.p12 (contrasena del .p12: $P12PASS)"
+}
+
+# ---- Revoca un certificado + regenera CRL ----  $1=CN
+Revoke_Cert(){
+	CN="$1"
+	[ -z "$CN" ] && { Print_Output true "$ERR" "Falta el nombre (CN)"; return 1; }
+	CRT="$CERTS_DIR/$CN/$CN.crt"
+	[ ! -f "$CRT" ] && { Print_Output true "$ERR" "No encuentro $CRT"; return 1; }
+	"$OPENSSL" ca -config "$CA_CNF" -revoke "$CRT" 2>/dev/null
+	Gen_CRL
+	Print_Output true "$PASS" "Revocado $CN y CRL actualizada"
+}
+
+Gen_CRL(){
+	Write_Config
+	"$OPENSSL" ca -config "$CA_CNF" -gencrl -out "$CA_DIR/crl/crl.pem" 2>/dev/null
+}
+
+# ---- Lista los certificados emitidos (lee de los .crt; robusto) ----
+List_Certs(){
+	[ ! -d "$CERTS_DIR" ] && { Print_Output true "$WARN" "No hay certificados todavia"; return 0; }
+	# CN revocados segun la base de datos de la CA
+	REVOKED=""
+	[ -f "$CA_DIR/index.txt" ] && REVOKED="$(awk -F'\t' '$1=="R"{s=$6; sub(/.*CN=/,"",s); sub(/[,\/].*/,"",s); print s}' "$CA_DIR/index.txt" 2>/dev/null)"
+	printf "%b%-26s %-9s %-16s %s%b\\n" "$BOLD" "Nombre (CN)" "Tipo" "Caduca" "Estado" "$CLEARFORMAT"
+	for crt in "$CERTS_DIR"/*/*.crt; do
+		[ -f "$crt" ] || continue
+		case "$crt" in *-fullchain.crt) continue ;; esac
+		CNX="$("$OPENSSL" x509 -in "$crt" -noout -subject 2>/dev/null | sed -n 's/.*CN *= *\([^,/]*\).*/\1/p')"
+		EXP="$("$OPENSSL" x509 -in "$crt" -noout -enddate 2>/dev/null | cut -d= -f2)"
+		EKU="$("$OPENSSL" x509 -in "$crt" -noout -ext extendedKeyUsage 2>/dev/null)"
+		TIPO="?"; echo "$EKU" | grep -qi "Server" && TIPO="servidor"; echo "$EKU" | grep -qi "Client" && TIPO="cliente"
+		ST="valido"; for r in $REVOKED; do [ "$r" = "$CNX" ] && ST="REVOCADO"; done
+		printf "%-26s %-9s %-16s %s\\n" "$CNX" "$TIPO" "$EXP" "$ST"
+	done
+}
+
+#############################################
+##        LET'S ENCRYPT (acme.sh)          ##
+#############################################
+
+# Instala acme.sh (script + dnsapi) en $ACME_HOME. No toca el cron global.
+Acme_Install(){
+	if [ -f "$ACME" ]; then Print_Output true "$INFO" "acme.sh ya instalado en $ACME_HOME"; return 0; fi
+	Create_Dirs
+	Print_Output true "$INFO" "Descargando acme.sh (acmesh-official)"
+	TMPD="/tmp/$SCRIPT_NAME-acme.$$"; mkdir -p "$TMPD"
+	/usr/sbin/curl -fsSL "https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz" -o "$TMPD/acme.tgz" 2>/dev/null
+	if [ ! -s "$TMPD/acme.tgz" ]; then Print_Output true "$ERR" "No se pudo descargar acme.sh"; rm -rf "$TMPD"; return 1; fi
+	( cd "$TMPD" && gzip -dc acme.tgz 2>/dev/null | tar -x 2>/dev/null ) || tar -xzf "$TMPD/acme.tgz" -C "$TMPD" 2>/dev/null
+	SRCD="$TMPD/acme.sh-master"
+	[ ! -d "$SRCD" ] && SRCD="$(ls -d "$TMPD"/acme.sh-* 2>/dev/null | head -1)"
+	if [ -z "$SRCD" ] || [ ! -d "$SRCD" ]; then Print_Output true "$ERR" "Tar de acme.sh invalido"; rm -rf "$TMPD"; return 1; fi
+	( cd "$SRCD" && sh ./acme.sh --install \
+		--home "$ACME_HOME" --config-home "$ACME_HOME/data" --cert-home "$ACME_HOME/certs" \
+		--nocron --noprofile >/dev/null 2>&1 )
+	rm -rf "$TMPD"
+	if [ -f "$ACME" ]; then
+		"$ACME" --home "$ACME_HOME" --set-default-ca --server "$ACME_CA_SERVER" >/dev/null 2>&1
+		Print_Output true "$PASS" "acme.sh instalado. dnsapi dns_dynu: $([ -f "$ACME_HOME/dnsapi/dns_dynu.sh" ] && echo presente || echo FALTA)"
+	else
+		Print_Output true "$ERR" "La instalacion de acme.sh fallo"; return 1
+	fi
+}
+
+# Guarda las credenciales DNS (600). NO se registran en logs ni git.
+# $1=proveedor (dns_dynu por defecto)  $2=cred1  $3=cred2
+Acme_SetDNS(){
+	Create_Dirs
+	PROV="${1:-dns_dynu}"
+	{
+		echo "DNS_API=$PROV"
+		case "$PROV" in
+			dns_dynu) echo "export Dynu_ClientId='$2'"; echo "export Dynu_Secret='$3'" ;;
+			dns_cf)   echo "export CF_Token='$2'"; echo "export CF_Account_ID='$3'" ;;
+			*)        echo "# $PROV: edita $ACME_CONF con las variables del proveedor (ver acme.sh/dnsapi)" ;;
+		esac
+	} > "$ACME_CONF"
+	chmod 600 "$ACME_CONF"
+	Print_Output true "$PASS" "Credenciales DNS guardadas (600) para proveedor $PROV"
+}
+
+# Emite/renueva un certificado Let's Encrypt por DNS-01.
+# $1=dominio principal  $2..=dominios adicionales (p.ej. '*.diazgza.click')
+Acme_Issue(){
+	[ ! -f "$ACME" ] && { Print_Output true "$ERR" "acme.sh no instalado. Ejecuta: $SCRIPT_NAME acmeinstall"; return 1; }
+	[ ! -f "$ACME_CONF" ] && { Print_Output true "$ERR" "Sin credenciales DNS. Ejecuta: $SCRIPT_NAME acmedns dns_dynu <ClientId> <Secret>"; return 1; }
+	[ -z "$1" ] && { Print_Output true "$ERR" "Falta el dominio"; return 1; }
+	# shellcheck disable=SC1090
+	. "$ACME_CONF"
+	MAIN="$1"; shift
+	set -- "$MAIN" "$@"
+	DARGS=""
+	for d in "$@"; do DARGS="$DARGS -d $d"; done
+	Print_Output true "$INFO" "Emitiendo Let's Encrypt (DNS-01 via ${DNS_API}, CA ${ACME_CA_SERVER}) para:$DARGS"
+	# shellcheck disable=SC2086
+	"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --issue \
+		--server "$ACME_CA_SERVER" --dns "$DNS_API" $DARGS $ACME_EXTRA_ARGS
+	RC=$?
+	if [ "$RC" -eq 0 ]; then
+		Print_Output true "$PASS" "Certificado emitido/renovado para $MAIN"
+		# Despliegue + auto-redeploy en renovacion segun el backend de proxy
+		if [ -f "$PROXY_CONF" ]; then
+			# shellcheck disable=SC1090
+			. "$PROXY_CONF"
+			if [ "$PROXY_BACKEND" != "none" ] && [ -n "$DEPLOY_DIR" ]; then
+				mkdir -p "$DEPLOY_DIR"
+				if [ -n "$DEPLOY_RELOAD" ]; then
+					"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --install-cert -d "$MAIN" \
+						--fullchain-file "$DEPLOY_DIR/$MAIN.crt" --key-file "$DEPLOY_DIR/$MAIN.key" \
+						--reloadcmd "$DEPLOY_RELOAD" >/dev/null 2>&1
+				else
+					"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --install-cert -d "$MAIN" \
+						--fullchain-file "$DEPLOY_DIR/$MAIN.crt" --key-file "$DEPLOY_DIR/$MAIN.key" >/dev/null 2>&1
+				fi
+				Print_Output true "$INFO" "Desplegado a proxy ($PROXY_BACKEND) en $DEPLOY_DIR"
+			fi
+		fi
+	else
+		Print_Output true "$WARN" "acme.sh termino con codigo $RC"
+	fi
+	return $RC
+}
+
+Acme_Renew(){
+	[ ! -f "$ACME" ] && return 1
+	[ -f "$ACME_CONF" ] && . "$ACME_CONF"
+	"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --cron
+}
+
+Acme_List(){
+	[ ! -f "$ACME" ] && { Print_Output true "$WARN" "acme.sh no instalado"; return 0; }
+	"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --list
+}
+
+#############################################
+##        BACKEND DE PROXY (deploy)        ##
+#############################################
+
+# Elige el backend donde se despliegan los certificados (en la instalacion o el panel).
+# $1=caddy|npm|none  $2=dir destino (opcional)  $3=comando de recarga (opcional)
+Proxy_SetBackend(){
+	Create_Dirs
+	B="${1:-none}"
+	case "$B" in
+		caddy) DDIR="${2:-/opt/etc/caddy/certs}"; RELOAD="${3:-/opt/etc/init.d/S99caddy restart}" ;;
+		npm)   DDIR="${2:-$SCRIPT_DIR/deploy}";    RELOAD="${3:-}" ;;
+		none)  DDIR=""; RELOAD="" ;;
+		*) Print_Output true "$ERR" "Backend desconocido: $B (usa caddy|npm|none)"; return 1 ;;
+	esac
+	{ echo "PROXY_BACKEND=$B"; echo "DEPLOY_DIR='$DDIR'"; echo "DEPLOY_RELOAD='$RELOAD'"; } > "$PROXY_CONF"
+	chmod 600 "$PROXY_CONF"
+	[ -n "$DDIR" ] && mkdir -p "$DDIR"
+	Print_Output true "$PASS" "Backend de proxy = $B${DDIR:+ (destino: $DDIR)}"
+}
+
+# Despliega al proxy un certificado ya emitido (CA servidor o Let's Encrypt).  $1=nombre/dominio
+Deploy_Cert(){
+	name="$1"
+	[ -z "$name" ] && { Print_Output true "$ERR" "Falta el nombre/dominio"; return 1; }
+	[ -f "$PROXY_CONF" ] || { Print_Output true "$WARN" "Sin backend configurado (proxybackend caddy|npm|none)"; return 0; }
+	# shellcheck disable=SC1090
+	. "$PROXY_CONF"
+	[ "$PROXY_BACKEND" = "none" ] && { Print_Output true "$INFO" "Backend 'none': no se despliega"; return 0; }
+	SRCCRT=""; SRCKEY=""
+	if [ -f "$CERTS_DIR/$name/$name-fullchain.crt" ]; then
+		SRCCRT="$CERTS_DIR/$name/$name-fullchain.crt"; SRCKEY="$CERTS_DIR/$name/$name.key"
+	elif [ -f "$ACME_HOME/certs/${name}_ecc/fullchain.cer" ]; then
+		SRCCRT="$ACME_HOME/certs/${name}_ecc/fullchain.cer"; SRCKEY="$ACME_HOME/certs/${name}_ecc/${name}.key"
+	elif [ -f "$ACME_HOME/certs/${name}/fullchain.cer" ]; then
+		SRCCRT="$ACME_HOME/certs/${name}/fullchain.cer"; SRCKEY="$ACME_HOME/certs/${name}/${name}.key"
+	else
+		Print_Output true "$ERR" "No encuentro certificado emitido para $name"; return 1
+	fi
+	mkdir -p "$DEPLOY_DIR"
+	cp "$SRCCRT" "$DEPLOY_DIR/$name.crt" && cp "$SRCKEY" "$DEPLOY_DIR/$name.key"
+	chmod 600 "$DEPLOY_DIR/$name.key" 2>/dev/null
+	if [ -n "$DEPLOY_RELOAD" ]; then
+		if eval "$DEPLOY_RELOAD" >/dev/null 2>&1; then
+			Print_Output true "$PASS" "Desplegado $name a $DEPLOY_DIR y proxy recargado"
+		else
+			Print_Output true "$WARN" "Desplegado $name a $DEPLOY_DIR (el reload fallo: $DEPLOY_RELOAD)"
+		fi
+	else
+		Print_Output true "$PASS" "Desplegado $name a $DEPLOY_DIR"
+	fi
+}
+
+#############################################
+##        DATOS WEB + MONTAJE PANEL        ##
+#############################################
+
+# Genera localca_data.js (estado CA, acme, proxy y lista de certificados) para el panel.
+Write_WebData(){
+	Create_Dirs
+	NOW_HUMAN="$(date "+%Y-%m-%d %H:%M:%S")"
+	MODEL="$(nvram get productid)"
+	CA_EXISTS=0; CA_NAME=""; CA_EXP=""
+	if [ -f "$CA_DIR/rootCA.crt" ]; then
+		CA_EXISTS=1
+		CA_NAME="$("$OPENSSL" x509 -in "$CA_DIR/rootCA.crt" -noout -subject 2>/dev/null | sed -n 's/.*CN *= *\([^,/]*\).*/\1/p')"
+		CA_EXP="$("$OPENSSL" x509 -in "$CA_DIR/rootCA.crt" -noout -enddate 2>/dev/null | cut -d= -f2)"
+	fi
+	ACME_INST=0; ACME_VER=""
+	if [ -f "$ACME" ]; then ACME_INST=1; ACME_VER="$("$ACME" --home "$ACME_HOME" --version 2>/dev/null | grep -oE 'v[0-9.]+' | head -1)"; fi
+	DNS_PROV=""; DNS_OK=0
+	[ -f "$ACME_CONF" ] && { . "$ACME_CONF"; DNS_PROV="$DNS_API"; DNS_OK=1; }
+	PROXY_B="none"; PROXY_D=""
+	[ -f "$PROXY_CONF" ] && { . "$PROXY_CONF"; PROXY_B="$PROXY_BACKEND"; PROXY_D="$DEPLOY_DIR"; }
+	REVOKED=""
+	[ -f "$CA_DIR/index.txt" ] && REVOKED="$(awk -F'\t' '$1=="R"{s=$6;sub(/.*CN=/,"",s);sub(/[,\/].*/,"",s);print s}' "$CA_DIR/index.txt" 2>/dev/null)"
+	{
+		echo "var localca = {"
+		printf '"time":"%s","model":"%s","ver":"%s",\n' "$NOW_HUMAN" "$MODEL" "$SCRIPT_VERSION"
+		printf '"ca":{"exists":%s,"name":"%s","expiry":"%s"},\n' "$CA_EXISTS" "$(Json_Escape "$CA_NAME")" "$(Json_Escape "$CA_EXP")"
+		printf '"acme":{"installed":%s,"version":"%s","dns":"%s","dnsok":%s},\n' "$ACME_INST" "$ACME_VER" "$(Json_Escape "$DNS_PROV")" "$DNS_OK"
+		printf '"proxy":{"backend":"%s","dir":"%s"},\n' "$(Json_Escape "$PROXY_B")" "$(Json_Escape "$PROXY_D")"
+		echo '"certs":['
+		FIRST=1
+		for crt in "$CERTS_DIR"/*/*.crt; do
+			[ -f "$crt" ] || continue
+			case "$crt" in *-fullchain.crt) continue ;; esac
+			cn="$("$OPENSSL" x509 -in "$crt" -noout -subject 2>/dev/null | sed -n 's/.*CN *= *\([^,/]*\).*/\1/p')"
+			exp="$("$OPENSSL" x509 -in "$crt" -noout -enddate 2>/dev/null | cut -d= -f2)"
+			eku="$("$OPENSSL" x509 -in "$crt" -noout -ext extendedKeyUsage 2>/dev/null)"
+			tipo="otro"; echo "$eku" | grep -qi Server && tipo="servidor"; echo "$eku" | grep -qi Client && tipo="cliente"
+			st="valido"; for r in $REVOKED; do [ "$r" = "$cn" ] && st="revocado"; done
+			p12=0; [ -f "$CERTS_DIR/$cn/$cn.p12" ] && p12=1
+			[ "$FIRST" = 0 ] && echo ","
+			FIRST=0
+			printf '{"cn":"%s","type":"%s","expiry":"%s","status":"%s","p12":%s,"src":"ca"}' \
+				"$(Json_Escape "$cn")" "$tipo" "$(Json_Escape "$exp")" "$st" "$p12"
+		done
+		if [ -f "$ACME" ]; then
+			"$ACME" --home "$ACME_HOME" --config-home "$ACME_HOME/data" --list 2>/dev/null | tail -n +2 | while IFS= read -r l; do
+				dom="$(echo "$l" | awk '{print $1}')"
+				[ -z "$dom" ] && continue
+				[ "$FIRST" = 0 ] && echo ","
+				FIRST=0
+				printf '{"cn":"%s","type":"letsencrypt","expiry":"","status":"valido","p12":0,"src":"le"}' "$(Json_Escape "$dom")"
+			done
+		fi
+		echo ""
+		echo "]};"
+	} > "$WEBDATA_FILE.tmp"
+	mv -f "$WEBDATA_FILE.tmp" "$WEBDATA_FILE"
+}
+
+Create_Symlinks(){
+	[ -z "$SCRIPT_WEBPAGE_DIR" ] && return 0
+	rm -f "$SCRIPT_WEB_DIR/"* 2>/dev/null
+	ln -s "$WEBDATA_FILE" "$SCRIPT_WEB_DIR/localca_data.js" 2>/dev/null
+	ln -s "$SCRIPT_DIR/detect_version.js" "$SCRIPT_WEB_DIR/detect_version.js" 2>/dev/null
+	ln -s "$CA_DIR/rootCA.crt" "$SCRIPT_WEB_DIR/rootCA.crt" 2>/dev/null
+}
+
+Auto_Startup(){
+	case "$1" in
+		create)
+			if [ -f /jffs/scripts/services-start ]; then
+				[ "$(grep -c "# $SCRIPT_NAME #" /jffs/scripts/services-start)" -gt 0 ] && sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/services-start
+			else
+				echo "#!/bin/sh" > /jffs/scripts/services-start
+			fi
+			echo "/jffs/scripts/$SCRIPT_NAME startup & # $SCRIPT_NAME #" >> /jffs/scripts/services-start
+			chmod 0755 /jffs/scripts/services-start
+		;;
+		delete) [ -f /jffs/scripts/services-start ] && sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/services-start ;;
+	esac
+}
+
+Auto_ServiceEvent(){
+	case "$1" in
+		create)
+			if [ -f /jffs/scripts/service-event ]; then
+				[ "$(grep -c "# $SCRIPT_NAME #" /jffs/scripts/service-event)" -gt 0 ] && sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/service-event
+			else
+				echo "#!/bin/sh" > /jffs/scripts/service-event
+			fi
+			echo "if echo \"\$2\" | /bin/grep -q \"$SCRIPT_NAME\"; then { /jffs/scripts/$SCRIPT_NAME service_event \"\$@\"; } & fi # $SCRIPT_NAME #" >> /jffs/scripts/service-event
+			chmod 0755 /jffs/scripts/service-event
+		;;
+		delete) [ -f /jffs/scripts/service-event ] && sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/service-event ;;
+	esac
+}
+
+Setup_Cron(){
+	case "$1" in
+		create) cru a "${SCRIPT_NAME}_renew" "7 3 * * * /jffs/scripts/$SCRIPT_NAME acmerenew" 2>/dev/null ;;
+		delete) cru d "${SCRIPT_NAME}_renew" 2>/dev/null ;;
+	esac
+}
+
+Check_Update(){
+	Download_File "$SCRIPT_REPO/version/$SCRIPT_NAME" "/tmp/$SCRIPT_NAME.ver" 2>/dev/null
+	SERVERVER="$(grep -m1 -oE 'v[0-9]{1,3}([.][0-9]{1,3})([.][0-9]{1,3})' "/tmp/$SCRIPT_NAME.ver" 2>/dev/null | head -1)"
+	rm -f "/tmp/$SCRIPT_NAME.ver"
+	[ -z "$SERVERVER" ] && SERVERVER="$SCRIPT_VERSION"
+	UPD="none"; [ "$SERVERVER" != "$SCRIPT_VERSION" ] && UPD="available"
+	{
+		echo "var verLocalCALocal = \"$SCRIPT_VERSION\";"
+		echo "var verLocalCAServer = \"$SERVERVER\";"
+		echo "var verLocalCAUpdate = \"$UPD\";"
+	} > "$SCRIPT_DIR/detect_version.js"
+	Print_Output true "$INFO" "Version local=$SCRIPT_VERSION servidor=$SERVERVER ($UPD)"
+}
+
+Get_WebUI_Page(){
+	MyPage="none"
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		page="/www/user/user$i.asp"
+		if [ -f "$page" ] && [ "$(md5sum < "$1")" = "$(md5sum < "$page")" ]; then MyPage="user$i.asp"; return
+		elif [ "$MyPage" = "none" ] && [ ! -f "$page" ]; then MyPage="user$i.asp"; fi
+	done
+}
+
+Mount_WebUI(){
+	Print_Output true "$INFO" "Montando pestana WebUI de $SCRIPT_NAME"
+	LOCKFILE=/tmp/addonwebui.lock; FD=387
+	eval exec "$FD>$LOCKFILE"; flock -x "$FD"
+	Get_WebUI_Page "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	if [ "$MyPage" = "none" ]; then Print_Output true "$ERR" "No se pudo montar la pagina WebUI"; flock -u "$FD"; return 1; fi
+	cp -f "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp" "$SCRIPT_WEBPAGE_DIR/$MyPage"
+	echo "$SCRIPT_NAME" > "$SCRIPT_WEBPAGE_DIR/$(echo "$MyPage" | cut -f1 -d'.').title"
+	if [ "$(uname -o)" = "ASUSWRT-Merlin" ]; then
+		[ ! -f "/tmp/menuTree.js" ] && cp -f "/www/require/modules/menuTree.js" "/tmp/"
+		sed -i "\\~$MyPage~d" /tmp/menuTree.js
+		sed -i "/Guest_network.asp/a {url: \"$MyPage\", tabName: \"$SCRIPT_NAME\"}," /tmp/menuTree.js
+		umount /www/require/modules/menuTree.js 2>/dev/null
+		mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+	fi
+	flock -u "$FD"
+	Print_Output true "$PASS" "Pestana WebUI montada como $MyPage"
+}
+
+# Ejecuta la accion pedida desde el panel (via nvram LocalCA_action, SIN secretos).
+Handle_Action(){
+	ACT="$(nvram get LocalCA_action 2>/dev/null)"
+	nvram set LocalCA_action="" 2>/dev/null
+	[ -z "$ACT" ] && return 0
+	V="$(echo "$ACT" | cut -d'|' -f1)"
+	A1="$(echo "$ACT" | cut -d'|' -f2)"
+	A2="$(echo "$ACT" | cut -d'|' -f3)"
+	Print_Output true "$INFO" "Accion del panel: $V $A1"
+	case "$V" in
+		cainit)  CA_Init "$A1" ;;
+		server)  Issue_Server "$A1" "$A2" ;;
+		client)  Issue_Client "$A1" "" ;;
+		revoke)  Revoke_Cert "$A1" ;;
+		leissue) Acme_Issue "$A1" "$A2" ;;
+		deploy)  Deploy_Cert "$A1" ;;
+		proxy)   Proxy_SetBackend "$A1" ;;
+	esac
+	Create_Symlinks
+	Write_WebData
+}
+
+#############################################
+##          INSTALAR / DESINSTALAR         ##
+#############################################
+
+Download_File(){ /usr/sbin/curl -fsL --retry 3 "$1" -o "$2"; }
+
+Install(){
+	Print_Output true "$INFO" "Instalando $SCRIPT_NAME $SCRIPT_VERSION"
+	Create_Dirs
+	Download_File "$SCRIPT_REPO/files/${SCRIPT_NAME}_www.asp" "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	Acme_Install
+	[ ! -f "$CA_DIR/rootCA.crt" ] && CA_Init "LocalCA DIAZGZA Root"
+	[ ! -f "$PROXY_CONF" ] && Proxy_SetBackend none
+	Write_WebData
+	Create_Symlinks
+	Auto_Startup create
+	Auto_ServiceEvent create
+	Setup_Cron create
+	Check_Update
+	Mount_WebUI
+	Print_Output true "$PASS" "$SCRIPT_NAME instalado. Abre la pestana '$SCRIPT_NAME' en la WebUI del router."
+}
+
+Uninstall(){
+	Print_Output true "$WARN" "Desinstalando $SCRIPT_NAME"
+	Auto_Startup delete
+	Auto_ServiceEvent delete
+	Setup_Cron delete
+	Get_WebUI_Page "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	if [ "$MyPage" != "none" ] && [ -n "$MyPage" ]; then
+		rm -f "$SCRIPT_WEBPAGE_DIR/$MyPage" "$SCRIPT_WEBPAGE_DIR/$(echo "$MyPage" | cut -f1 -d'.').title" 2>/dev/null
+		if [ -f /tmp/menuTree.js ]; then
+			sed -i "\\~$MyPage~d" /tmp/menuTree.js
+			umount /www/require/modules/menuTree.js 2>/dev/null
+			mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+		fi
+	fi
+	rm -rf "$SCRIPT_WEB_DIR" 2>/dev/null
+	Print_Output true "$WARN" "Addon desinstalado. La CA y los certificados en $SCRIPT_DIR se CONSERVAN (borralos a mano si quieres)."
+	Print_Output true "$PASS" "$SCRIPT_NAME desinstalado"
+}
+
+Update(){
+	Print_Output true "$INFO" "Buscando actualizacion de $SCRIPT_NAME"
+	Download_File "$SCRIPT_REPO/update/$SCRIPT_NAME" "/tmp/$SCRIPT_NAME.new"
+	if [ -f "/tmp/$SCRIPT_NAME.new" ]; then
+		NEWVER="$(grep -m1 'readonly SCRIPT_VERSION=' "/tmp/$SCRIPT_NAME.new" | cut -d'"' -f2)"
+		cp -f "/tmp/$SCRIPT_NAME.new" "/jffs/scripts/$SCRIPT_NAME"
+		chmod 0755 "/jffs/scripts/$SCRIPT_NAME"
+		rm -f "/tmp/$SCRIPT_NAME.new"
+		Download_File "$SCRIPT_REPO/files/${SCRIPT_NAME}_www.asp" "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+		{
+			echo "var verLocalCALocal = \"$NEWVER\";"
+			echo "var verLocalCAServer = \"$NEWVER\";"
+			echo "var verLocalCAUpdate = \"none\";"
+		} > "$SCRIPT_DIR/detect_version.js"
+		Write_WebData
+		Create_Symlinks
+		Mount_WebUI
+		Print_Output true "$PASS" "$SCRIPT_NAME actualizado a $NEWVER"
+	else
+		Print_Output true "$ERR" "No se pudo descargar la actualizacion"
+	fi
+}
+
+Startup(){
+	Create_Dirs
+	Write_WebData
+	Create_Symlinks
+	Auto_Startup create
+	Auto_ServiceEvent create
+	Setup_Cron create
+	Check_Update
+	Mount_WebUI
+}
+
+#############################################
+##                 MAIN                    ##
+#############################################
+case "$1" in
+	cainit)   CA_Init "$2" ;;
+	server)   Issue_Server "$2" "$3" ;;
+	client)   Issue_Client "$2" "$3" ;;
+	revoke)   Revoke_Cert "$2" ;;
+	crl)      Gen_CRL ;;
+	list)     List_Certs ;;
+	rootcrt)  cat "$CA_DIR/rootCA.crt" 2>/dev/null ;;
+	acmeinstall) Acme_Install ;;
+	acmedns)     Acme_SetDNS "$2" "$3" "$4" ;;
+	acmeissue)   shift; Acme_Issue "$@" ;;
+	acmerenew)   Acme_Renew ;;
+	acmelist)    Acme_List ;;
+	proxybackend) Proxy_SetBackend "$2" "$3" "$4" ;;
+	deploy)      Deploy_Cert "$2" ;;
+	p12pass)     cat "$CERTS_DIR/$2/password.txt" 2>/dev/null || echo "(sin contrasena guardada para $2)" ;;
+	install)     Install ;;
+	uninstall)   Uninstall ;;
+	update)      Update ;;
+	startup)     Startup ;;
+	mountui)     Mount_WebUI ;;
+	webdata)     Write_WebData ;;
+	checkupdate) Create_Dirs; Check_Update; Write_WebData ;;
+	service_event)
+		# $2=accion $3=destino (desde el panel via /jffs/scripts/service-event)
+		if [ "$2" = "start" ]; then
+			case "$3" in
+				"${SCRIPT_NAME}checkupdate") Check_Update ;;
+				"${SCRIPT_NAME}doupdate")    Update ;;
+				"${SCRIPT_NAME}action")      Handle_Action ;;
+				"$SCRIPT_NAME")              Mount_WebUI ;;
+			esac
+		fi
+	;;
+	version)  echo "$SCRIPT_NAME $SCRIPT_VERSION" ;;
+	*)
+		echo "$SCRIPT_NAME $SCRIPT_VERSION - Autoridad de Certificacion local + ACME + panel"
+		echo "Ciclo:     $0 {install|uninstall|update|startup|mountui|webdata|checkupdate}"
+		echo "CA local:  $0 {cainit [nombre]|server <cn> [sans]|client <cn> [pass]|revoke <cn>|crl|list|rootcrt|p12pass <cn>}"
+		echo "Let's Enc: $0 {acmeinstall|acmedns dns_dynu <ClientId> <Secret>|acmeissue <dominio> [extra...]|acmerenew|acmelist}"
+		echo "Proxy:     $0 {proxybackend caddy|npm|none [dir] [reload]|deploy <dominio>}"
+	;;
+esac

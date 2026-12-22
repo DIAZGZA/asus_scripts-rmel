@@ -6,6 +6,7 @@ Dos addons independientes que añaden una pestaña a la web del router. Hechos p
 | --- | --- | --- |
 | [`panel-estado`](panel-estado) | Panel Estado | CPU, memoria, temperatura, internet, WiFi y puertos. Avisa de anomalías y recomienda mejoras. |
 | [`fibra-gpon`](fibra-gpon) | Fibra GPON | Señal, estado, temperatura y errores del módulo SFP Huawei MA5671A. |
+| [`LocalCa-Letscripts`](LocalCa-Letscripts) | LocalCA | Autoridad de certificación local (cliente mTLS / servidor) + Let's Encrypt por DNS-01 (Dynu) con despliegue a proxy. |
 
 > Probados en un entorno simulado. Haz una copia de la configuración del router antes de instalarlos.
 
@@ -23,6 +24,12 @@ Fibra GPON (pide la IP, el usuario y la contraseña del módulo):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon/instalar.sh -o /tmp/fg.sh && sh /tmp/fg.sh
+```
+
+LocalCA (requiere Entware montado):
+
+```sh
+/usr/sbin/curl -fsL "https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/LocalCa-Letscripts/LocalCA" -o /jffs/scripts/LocalCA && chmod 0755 /jffs/scripts/LocalCA && /jffs/scripts/LocalCA install
 ```
 
 ## Usarlos desde amtm
