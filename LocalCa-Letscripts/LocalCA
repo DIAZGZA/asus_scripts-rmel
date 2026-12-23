@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.2.0"
+readonly SCRIPT_VERSION="v0.2.1"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -592,6 +592,15 @@ Mount_WebUI(){
 	Print_Output true "$INFO" "Montando pestana WebUI de $SCRIPT_NAME"
 	LOCKFILE=/tmp/addonwebui.lock; FD=387
 	eval exec "$FD>$LOCKFILE"; flock -x "$FD"
+	# purga paginas/entradas previas de este addon (evita duplicados al actualizar)
+	for f in "$SCRIPT_WEBPAGE_DIR"/user*.asp; do
+		[ -f "$f" ] || continue
+		if grep -q 'id="lc_wrap"' "$f" 2>/dev/null; then
+			b="$(echo "$f" | sed 's#.*/##')"
+			rm -f "$f" "${f%.asp}.title"
+			[ -f /tmp/menuTree.js ] && sed -i "\\~$b~d" /tmp/menuTree.js
+		fi
+	done
 	Get_WebUI_Page "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
 	if [ "$MyPage" = "none" ]; then Print_Output true "$ERR" "No se pudo montar la pagina WebUI"; flock -u "$FD"; return 1; fi
 	cp -f "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp" "$SCRIPT_WEBPAGE_DIR/$MyPage"
@@ -688,9 +697,10 @@ Update(){
 			echo "var verLocalCAServer = \"$NEWVER\";"
 			echo "var verLocalCAUpdate = \"none\";"
 		} > "$SCRIPT_DIR/detect_version.js"
-		Write_WebData
 		Create_Symlinks
-		Mount_WebUI
+		# re-ejecuta el codigo YA actualizado (no el viejo en memoria) para datos + montaje
+		"/jffs/scripts/$SCRIPT_NAME" webdata >/dev/null 2>&1
+		"/jffs/scripts/$SCRIPT_NAME" mountui
 		Print_Output true "$PASS" "$SCRIPT_NAME actualizado a $NEWVER"
 	else
 		Print_Output true "$ERR" "No se pudo descargar la actualizacion"

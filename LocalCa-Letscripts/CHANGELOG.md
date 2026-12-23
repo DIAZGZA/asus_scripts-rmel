@@ -4,6 +4,12 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.2.1] - 2026-12-23
+
+### Corregido
+- **La pestaña LocalCA desaparecía del menú lateral tras actualizar.** `Mount_WebUI` ahora **purga** cualquier página previa del add-on (busca la marca `id="lc_wrap"` en `/www/user/userN.asp`) y su entrada de menú antes de montar, de modo que al actualizar queda **una sola** pestaña y no quedan páginas huérfanas (`user11`/`user12` duplicadas).
+- **`update` ejecutaba el código viejo aún cargado en memoria.** Ahora, tras copiar el script nuevo, re-ejecuta `webdata` y `mountui` desde el binario ya actualizado, para que los datos del panel y el montaje los genere el código nuevo (los datos salían en formato de la versión anterior, sin `domain`).
+
 ## [v0.2.0] - 2026-12-23
 
 ### Añadido
