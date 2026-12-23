@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.4.1] - 2026-12-23
+
+### Corregido
+- **Caddy no arrancaba si el httpd del router usa el :80**: Caddy abría el **:80** para el redirect HTTP→HTTPS y chocaba con el servidor web del router (`bind: address already in use`), dejándolo parado. Se añade `auto_https disable_redirects` al bloque global del `Caddyfile`: Caddy sigue sirviendo HTTPS en **:443** y gestionando certificados, pero **ya no toca el :80** (lo deja para el router). Necesario para publicar en routers cuyo panel escucha en el 80 (p. ej. un segundo router con dominios propios).
+
 ## [v0.4.0] - 2026-12-23
 
 ### Añadido

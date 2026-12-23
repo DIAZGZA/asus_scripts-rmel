@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.4.0"
+readonly SCRIPT_VERSION="v0.4.1"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -465,6 +465,7 @@ Caddy_Gen(){
 		echo "{"
 		echo "	admin localhost:2019"
 		echo "	persist_config off"
+		echo "	auto_https disable_redirects"
 		echo "	log {"
 		echo "		output file /opt/var/log/caddy.log"
 		echo "		level ERROR"
