@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.2.2"
+readonly SCRIPT_VERSION="v0.2.3"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -505,6 +505,9 @@ Write_WebData(){
 		echo "var localca = {"
 		printf '"time":"%s","model":"%s","ver":"%s",\n' "$NOW_HUMAN" "$MODEL" "$SCRIPT_VERSION"
 		printf '"ca":{"exists":%s,"name":"%s","expiry":"%s"},\n' "$CA_EXISTS" "$(Json_Escape "$CA_NAME")" "$(Json_Escape "$CA_EXP")"
+		if [ "$CA_EXISTS" = "1" ] && [ -f "$CA_DIR/rootCA.crt" ]; then
+			printf '"rootca":"%s",\n' "$(awk 'BEGIN{ORS="\\n"} {gsub(/\r/,""); print}' "$CA_DIR/rootCA.crt")"
+		fi
 		printf '"acme":{"installed":%s,"version":"%s","dns":"%s","dnsok":%s},\n' "$ACME_INST" "$ACME_VER" "$(Json_Escape "$DNS_PROV")" "$DNS_OK"
 		printf '"proxy":{"backend":"%s","dir":"%s"},\n' "$(Json_Escape "$PROXY_B")" "$(Json_Escape "$PROXY_D")"
 		printf '"domain":"%s",\n' "$(Json_Escape "$(Base_Domain)")"

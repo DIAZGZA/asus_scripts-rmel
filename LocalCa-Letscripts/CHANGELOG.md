@@ -4,6 +4,12 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.2.3] - 2026-12-23
+
+### Corregido
+- **El menú lateral del router no aparecía** en el panel (firmware 3006.x): a la página le faltaba el `<div id="footer">`, así que `show_footer()` del firmware hacía `null.innerHTML` y lanzaba una excepción que cortaba `initial()` ANTES de cargar los datos → sin menú, sin datos («configurar desde 0»), sin lista de certificados. Añadido el `<div id="footer"></div>`, un `SetCurrentPage()` (fija `current_page`/`next_page`) y un `try/catch` defensivo alrededor de `show_menu()` para que un fallo del chrome del firmware no vuelva a tumbar el panel.
+- **La descarga de `rootCA.crt` daba «error en la red»**: el httpd del router no sirve ficheros `.crt` (solo `.js` y tipos de su lista blanca). Ahora el certificado de la CA se **incrusta** en los datos del panel (campo `rootca`) y se descarga **en el navegador vía Blob**, sin ninguna petición de red.
+
 ## [v0.2.2] - 2026-12-23
 
 ### Añadido

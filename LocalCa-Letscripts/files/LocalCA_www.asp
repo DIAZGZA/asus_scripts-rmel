@@ -69,7 +69,7 @@ function lc_render(){
 		caH ='<div class="lc-kv">Estado: <b class="lc-ok">Activa</b></div>';
 		caH+='<div class="lc-kv">Nombre: <b>'+lc_esc(ca.name)+'</b></div>';
 		caH+='<div class="lc-kv">Caduca: <b>'+lc_esc(ca.expiry)+'</b></div>';
-		caH+='<div class="lc-kv" style="margin-top:6px"><a class="lc-btn" href="/ext/LocalCA/rootCA.crt" download="rootCA.crt">&#8681; Descargar CA raiz (.crt)</a></div>';
+		caH+='<div class="lc-kv" style="margin-top:6px"><button type="button" class="lc-btn" onclick="lc_dlca();">&#8681; Descargar CA raiz (.crt)</button></div>';
 	}else{
 		caH ='<div class="lc-kv">Estado: <b class="lc-no">Sin CA</b></div>';
 		caH+='<div class="lc-kv" style="margin-top:6px"><button type="button" class="lc-btn p" onclick="lc_cainit();">Crear CA raiz</button></div>';
@@ -189,9 +189,21 @@ function lc_cainit(){
 	var n=prompt("Nombre de la CA raiz:", "LocalCA DIAZGZA Root"); if(n===null) return;
 	lc_action("cainit|"+n+"|", 10);
 }
+function lc_dlca(){
+	var p=(localca&&localca.rootca)||"";
+	if(!p){ alert("Certificado de la CA no disponible todavia."); return; }
+	try{
+		var b=new Blob([p],{type:"application/x-x509-ca-cert"});
+		var u=(window.URL||window.webkitURL).createObjectURL(b);
+		var a=document.createElement("a");
+		a.href=u; a.download="rootCA.crt";
+		document.body.appendChild(a); a.click();
+		setTimeout(function(){ (window.URL||window.webkitURL).revokeObjectURL(u); a.parentNode&&a.parentNode.removeChild(a); }, 1500);
+	}catch(e){ alert("No se pudo generar la descarga: "+e); }
+}
 function lc_issueServer(){
 	var cn=prompt("Nombre (CN) del servidor, p.ej. ha.example.com:",""); if(!cn) return;
-	var san=prompt("SAN adicionales separados por coma (comodin/IP), opcional:\np.ej. *.example.com,192.168.50.254",""); if(san===null) san="";
+	var san=prompt("SAN adicionales separados por coma (comodin/IP), opcional:\np.ej. *.example.com,192.168.1.1",""); if(san===null) san="";
 	lc_action("server|"+cn+"|"+san, 10);
 }
 function lc_issueClient(){
@@ -258,12 +270,20 @@ function lc_doupdate(){
 	setTimeout(function(){ location.reload(); }, 26000);
 }
 
+function SetCurrentPage(){
+	try{
+		document.form.next_page.value = window.location.pathname.substring(1);
+		document.form.current_page.value = window.location.pathname.substring(1);
+	}catch(e){}
+}
 function initial(){
-	show_menu();
+	SetCurrentPage();
+	try{ show_menu(); }catch(e){}
 	lc_loadver();
 	lc_fetch();
 	lc_timer=setInterval(lc_fetch, 8000);
 }
+
 </script>
 </head>
 <body onload="initial();">
@@ -366,7 +386,7 @@ function initial(){
 		<b style="color:#2ee0b0">Comodin split-horizon</b>
 		<span style="color:#cfe0ff;font:11px Arial">&mdash; manda <code style="font-family:Consolas,monospace;color:#ffe58a">*<span id="lc_dom3"></span></code> al proxy (NPM) dentro de casa, con un solo certificado Let's Encrypt.</span>
 		<div style="margin-top:8px">
-			IP del proxy (NPM): <input class="lc-in" id="lc_wip" style="width:150px" placeholder="192.168.50.126">
+			IP del proxy (NPM): <input class="lc-in" id="lc_wip" style="width:150px" placeholder="192.168.1.10">
 			<button type="button" class="lc-btn p" onclick="lc_dnswild();">Activar comodin</button>
 			<button type="button" class="lc-btn d" onclick="lc_dnswildoff();">Quitar</button>
 			<span id="lc_wstat" style="margin-left:8px"></span>
@@ -385,5 +405,6 @@ function initial(){
 </tr>
 </table>
 </form>
+<div id="footer"></div>
 </body>
 </html>
