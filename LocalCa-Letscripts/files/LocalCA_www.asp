@@ -111,6 +111,7 @@ function lc_render(){
 	$j("#lc_model").html(lc_esc(localca.model||''));
 	$j("#lc_time").html(lc_esc(localca.time||''));
 	lc_renderDns();
+	lc_renderCaddy();
 }
 
 // --- DNS local (split-horizon): tabla tipo DHCP de dispositivos en linea ---
@@ -166,6 +167,66 @@ function lc_dnswildoff(){
 	var d=(localca&&localca.domain)||'';
 	if(!confirm("Desactivar el comodin *."+d+" ?")) return;
 	lc_action("dnswild|off|", 8);
+}
+
+// --- Proxy inverso (Caddy): rutas host->backend + Basic Auth por host ---
+function lc_renderCaddy(){
+	if(!localca) return;
+	var dom=localca.domain||'example.com';
+	$j("#lc_dom4").text(dom);
+	var cd=localca.caddy||{installed:0,running:0,routes:[]};
+	var st;
+	if(!cd.installed){
+		st='<span class="lc-no">no instalado</span> <button type="button" class="lc-btn p" onclick="lc_caddyinstall();">Instalar Caddy</button>';
+	}else{
+		st=(cd.running?'<span class="lc-ok">&#9679; corriendo</span>':'<span class="lc-no">&#9679; parado</span>')
+			+' <span style="color:#9fb3c8;font:11px Arial">'+lc_esc(cd.version||'')+'</span>';
+	}
+	$j("#lc_cdstat").html(st);
+	var rt=cd.routes||[], rows='';
+	for(var i=0;i<rt.length;i++){
+		var r=rt[i];
+		var sch=(r.scheme==='https')?('https'+(r.skipverify?' <span style="color:#9fb3c8">(sin verif.)</span>':'')):'http';
+		var authc=r.auth?('<span class="lc-ok" title="usuario: '+lc_esc(r.authuser)+'">&#128274; '+lc_esc(r.authuser)+'</span>'):'<span style="color:#9fb3c8">&mdash;</span>';
+		var authb=r.auth
+			?'<button type="button" class="lc-btn d" onclick="lc_caddyauthoff(\''+lc_esc(r.host)+'\');">Quitar clave</button>'
+			:'<button type="button" class="lc-btn" onclick="lc_caddyauth(\''+lc_esc(r.host)+'\');">Proteger</button>';
+		rows+='<tr><td><b>'+lc_esc(r.host)+'</b><span style="color:#9fb3c8">.'+lc_esc(dom)+'</span></td>'
+			+'<td style="font:12px Consolas,monospace">'+lc_esc(r.backend)+'</td>'
+			+'<td>'+sch+'</td>'
+			+'<td>'+authc+'</td>'
+			+'<td>'+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+lc_esc(r.host)+'\');">Quitar</button></td></tr>';
+	}
+	if(!rows) rows='<tr><td colspan="5" style="text-align:center;color:#9fb3c8">No hay rutas. Anade una abajo.</td></tr>';
+	$j("#lc_cdbody").html(rows);
+}
+function lc_caddyadd(){
+	var h=($j("#lc_cdhost").val()||'').trim().toLowerCase();
+	var b=($j("#lc_cdback").val()||'').trim();
+	var s=$j("#lc_cdscheme").val()||'http';
+	if(!h){ alert('Escribe el host (subdominio).'); return; }
+	if(!/^[a-z0-9][a-z0-9-]*$/.test(h)){ alert('Host invalido (solo letras, numeros y guiones).'); return; }
+	if(!/^[0-9a-zA-Z._-]+:[0-9]{1,5}$/.test(b)){ alert('Backend invalido. Usa ip:puerto, p.ej. 192.168.1.10:8123'); return; }
+	lc_action("caddyadd|"+h+"|"+b+"|"+s, 10);
+}
+function lc_caddydel(h){
+	if(!confirm("Quitar la ruta "+h+" de Caddy?")) return;
+	lc_action("caddydel|"+h+"|", 8);
+}
+function lc_caddyauth(h){
+	var u=prompt("Usuario para proteger "+h+" (Basic Auth):",""); if(!u) return;
+	if(u.indexOf('|')>=0){ alert('El usuario no puede contener el caracter |'); return; }
+	var p=prompt("Contrasena para "+h+":\n(en el router solo se guarda el hash bcrypt, nunca la contrasena)",""); if(!p) return;
+	if(p.indexOf('|')>=0){ alert('La contrasena no puede contener el caracter |'); return; }
+	lc_action("caddyauth|"+h+"|"+u+"|"+p, 10);
+}
+function lc_caddyauthoff(h){
+	if(!confirm("Quitar la proteccion usuario/contrasena de "+h+"?")) return;
+	lc_action("caddyauthoff|"+h+"|", 8);
+}
+function lc_caddyinstall(){
+	if(!confirm("Instalar Caddy en el router?\nDescargara el binario (~47MB) a /opt, creara el init y abrira el :443 en el firewall.")) return;
+	lc_action("caddyinstall|||", 60, 62000);
 }
 
 function lc_fetch(){
@@ -390,6 +451,32 @@ function initial(){
 			<button type="button" class="lc-btn p" onclick="lc_dnswild();">Activar comodin</button>
 			<button type="button" class="lc-btn d" onclick="lc_dnswildoff();">Quitar</button>
 			<span id="lc_wstat" style="margin-left:8px"></span>
+		</div>
+	</div>
+</div>
+
+<div class="lc-sec">
+	<h2>Proxy inverso (Caddy) &mdash; <span id="lc_cdstat"></span></h2>
+	<div style="font:11px Arial;color:#cfe0ff;margin-bottom:8px">
+		El router recibe en <b>:443</b> (dentro y fuera de casa) con el certificado comodin y reenvia cada host a su backend. Opcional: <b>protege un host con usuario/contrasena</b> (Basic Auth; en el router solo se guarda el hash, nunca la contrasena).
+	</div>
+	<table class="lc-tbl">
+		<thead><tr><th>Host</th><th style="width:170px">Backend (ip:puerto)</th><th style="width:120px">Esquema</th><th style="width:130px">Proteccion</th><th style="width:220px">Acciones</th></tr></thead>
+		<tbody id="lc_cdbody"></tbody>
+	</table>
+	<div style="margin-top:12px;padding:10px 12px;border:1px solid #2b3b52;border-radius:8px;background:#0e1b2e">
+		<b style="color:#2ee0b0">Anadir ruta</b>
+		<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+			<input class="lc-in" id="lc_cdhost" style="width:120px" placeholder="host (p.ej. ha)">
+			<span style="color:#9fb3c8;font:12px Consolas,monospace">.<span id="lc_dom4"></span></span>
+			<span style="color:#9fb3c8">&rarr;</span>
+			<input class="lc-in" id="lc_cdback" style="width:160px" placeholder="192.168.1.10:8123">
+			<select class="lc-in" id="lc_cdscheme" style="width:160px">
+				<option value="http">http</option>
+				<option value="https">https</option>
+				<option value="https-noverify">https (sin verificar)</option>
+			</select>
+			<button type="button" class="lc-btn p" onclick="lc_caddyadd();">Anadir</button>
 		</div>
 	</div>
 </div>

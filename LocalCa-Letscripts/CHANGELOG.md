@@ -4,6 +4,17 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.3.0] - 2026-12-23
+
+### Añadido
+- **Gestión completa del proxy inverso Caddy desde el panel** (nueva sección «Proxy inverso (Caddy)»), para que sea **el propio router** quien gestione los certificados y el reverse proxy, sin depender de Nginx Proxy Manager:
+  - Tabla de **rutas host → backend** con alta/baja desde la interfaz: eliges el host (subdominio del dominio base), el backend `ip:puerto` y el esquema (**http**, **https** o **https sin verificar** para backends con certificado propio, como Home Assistant en 8123).
+  - LocalCA **genera el `Caddyfile`** a partir de esa tabla (bloque global + TLS con el comodín de Let's Encrypt + un `reverse_proxy` por host + 404 de reserva), **lo valida** con `caddy validate` antes de aplicarlo y **recarga** Caddy.
+  - **Protección por host con usuario/contraseña (Basic Auth)**: botón **Proteger** por fila. La contraseña se convierte a **hash bcrypt** con `caddy hash-password` y en el router **solo se guarda el hash** (nunca el texto plano); el panel jamás muestra el hash.
+  - Botón **Instalar Caddy** cuando no está presente: descarga el binario estático oficial (arm64/amd64/armv7), escribe el init de Entware (`S99caddy` con `HOME`/`XDG` persistentes), añade la regla de firewall del **:443** y lo deja arrancando en el boot. Reproducible en otro router.
+  - Nuevos comandos: `caddyinstall`, `caddyadd <host> <ip:puerto> [http|https|https-noverify]`, `caddydel <host>`, `caddyauth <host> <user> <pass>`, `caddyauthoff <host>`, `caddygen`, `caddystatus`.
+  - Nuevo bloque `caddy` en los datos del panel (estado instalado/corriendo, versión y rutas con su indicador de protección, sin exponer el hash).
+
 ## [v0.2.3] - 2026-12-23
 
 ### Corregido
