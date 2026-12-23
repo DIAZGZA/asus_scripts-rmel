@@ -187,7 +187,9 @@ function lc_renderCaddy(){
 	for(var i=0;i<rt.length;i++){
 		var r=rt[i];
 		var sch=(r.scheme==='https')?('https'+(r.skipverify?' <span style="color:#9fb3c8">(sin verif.)</span>':'')):'http';
+		var schval=(r.scheme==='https')?(r.skipverify?'https-noverify':'https'):'http';
 		var authc=r.auth?('<span class="lc-ok" title="usuario: '+lc_esc(r.authuser)+'">&#128274; '+lc_esc(r.authuser)+'</span>'):'<span style="color:#9fb3c8">&mdash;</span>';
+		var editb='<button type="button" class="lc-btn" onclick="lc_caddyedit(\''+lc_esc(r.host)+'\',\''+lc_esc(r.backend)+'\',\''+schval+'\');">Editar</button>';
 		var authb=r.auth
 			?'<button type="button" class="lc-btn d" onclick="lc_caddyauthoff(\''+lc_esc(r.host)+'\');">Quitar clave</button>'
 			:'<button type="button" class="lc-btn" onclick="lc_caddyauth(\''+lc_esc(r.host)+'\');">Proteger</button>';
@@ -195,7 +197,7 @@ function lc_renderCaddy(){
 			+'<td style="font:12px Consolas,monospace">'+lc_esc(r.backend)+'</td>'
 			+'<td>'+sch+'</td>'
 			+'<td>'+authc+'</td>'
-			+'<td>'+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+lc_esc(r.host)+'\');">Quitar</button></td></tr>';
+			+'<td>'+editb+' '+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+lc_esc(r.host)+'\');">Quitar</button></td></tr>';
 	}
 	if(!rows) rows='<tr><td colspan="5" style="text-align:center;color:#9fb3c8">No hay rutas. Anade una abajo.</td></tr>';
 	$j("#lc_cdbody").html(rows);
@@ -208,6 +210,15 @@ function lc_caddyadd(){
 	if(!/^[a-z0-9][a-z0-9-]*$/.test(h)){ alert('Host invalido (solo letras, numeros y guiones).'); return; }
 	if(!/^[0-9a-zA-Z._-]+:[0-9]{1,5}$/.test(b)){ alert('Backend invalido. Usa ip:puerto, p.ej. 192.168.1.10:8123'); return; }
 	lc_action("caddyadd|"+h+"|"+b+"|"+s, 10);
+}
+function lc_caddyedit(h,b,s){
+	$j("#lc_cdhost").val(h);
+	$j("#lc_cdback").val(b);
+	$j("#lc_cdscheme").val(s);
+	$j("#lc_cdaddbtn").text("Guardar cambios");
+	var el=document.getElementById('lc_cdhost');
+	if(el&&el.scrollIntoView){ try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){ el.scrollIntoView(); } }
+	var bk=document.getElementById('lc_cdback'); if(bk) bk.focus();
 }
 function lc_caddydel(h){
 	if(!confirm("Quitar la ruta "+h+" de Caddy?")) return;
@@ -465,7 +476,7 @@ function initial(){
 		<tbody id="lc_cdbody"></tbody>
 	</table>
 	<div style="margin-top:12px;padding:10px 12px;border:1px solid #2b3b52;border-radius:8px;background:#0e1b2e">
-		<b style="color:#2ee0b0">Anadir ruta</b>
+		<b style="color:#2ee0b0">Anadir / editar ruta</b>
 		<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
 			<input class="lc-in" id="lc_cdhost" style="width:120px" placeholder="host (p.ej. ha)">
 			<span style="color:#9fb3c8;font:12px Consolas,monospace">.<span id="lc_dom4"></span></span>
@@ -476,7 +487,7 @@ function initial(){
 				<option value="https">https</option>
 				<option value="https-noverify">https (sin verificar)</option>
 			</select>
-			<button type="button" class="lc-btn p" onclick="lc_caddyadd();">Anadir</button>
+			<button type="button" class="lc-btn p" id="lc_cdaddbtn" onclick="lc_caddyadd();">Anadir</button>
 		</div>
 	</div>
 </div>
