@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.4.2] - 2026-12-23
+
+### Cambiado
+- **Gestor de DNS local actualizado a Caddy**: el comod\u00edn split-horizon ya no habla de \u201cNPM\u201d, sino del <b>proxy del router (Caddy)</b>. El campo \u00abIP del proxy\u00bb ahora se <b>rellena autom\u00e1ticamente con la IP del router</b> (nuevo campo <code>lan_ip</code> en los datos del panel), para no confundirlo con otros equipos de la red (p. ej. un m\u00f3dulo SFP+). Placeholders de ejemplo revisados.
+
 ## [v0.4.1] - 2026-12-23
 
 ### Corregido

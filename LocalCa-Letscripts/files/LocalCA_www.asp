@@ -130,7 +130,7 @@ function lc_renderDns(){
 	var dom=localca.domain||'example.com';
 	$j("#lc_dom1").text('.'+dom); $j("#lc_dom2").text(dom); $j("#lc_dom3").text('.'+dom);
 	var w=localca.dnswild||'';
-	$j("#lc_wip").val(w);
+	$j("#lc_wip").val(w || (localca.lan_ip||''));
 	$j("#lc_wstat").html(w?('<span class="lc-ok">&#10003; activo &rarr; '+lc_esc(w)+'</span>'):'<span style="color:#9fb3c8">desactivado</span>');
 	var map={}; (localca.dnsmap||[]).forEach(function(m){ map[m.host]=m.ip; });
 	var ip2host={}; for(var k in map){ ip2host[map[k]]=k; }
@@ -161,7 +161,7 @@ function lc_dnsdel(idx){
 }
 function lc_dnswild(){
 	var ip=($j("#lc_wip").val()||'').trim();
-	if(!ip){ alert('Escribe la IP del proxy (NPM).'); return; }
+	if(!ip){ alert('Escribe la IP del proxy (normalmente el propio router si usas Caddy).'); return; }
 	lc_action("dnswild|"+ip+"|", 8);
 }
 function lc_dnswildoff(){
@@ -501,9 +501,9 @@ function initial(){
 	</table>
 	<div style="margin-top:12px;padding:10px 12px;border:1px solid #2b3b52;border-radius:8px;background:#0e1b2e">
 		<b style="color:#2ee0b0">Comodin split-horizon</b>
-		<span style="color:#cfe0ff;font:11px Arial">&mdash; manda <code style="font-family:Consolas,monospace;color:#ffe58a">*<span id="lc_dom3"></span></code> al proxy (NPM) dentro de casa, con un solo certificado Let's Encrypt.</span>
+		<span style="color:#cfe0ff;font:11px Arial">&mdash; manda <code style="font-family:Consolas,monospace;color:#ffe58a">*<span id="lc_dom3"></span></code> al proxy dentro de casa (con Caddy en el router, su propia IP), con un solo certificado Let's Encrypt.</span>
 		<div style="margin-top:8px">
-			IP del proxy (NPM): <input class="lc-in" id="lc_wip" style="width:150px" placeholder="192.168.1.10">
+			IP del proxy (el router si usas Caddy): <input class="lc-in" id="lc_wip" style="width:150px" placeholder="IP del router">
 			<button type="button" class="lc-btn p" onclick="lc_dnswild();">Activar comodin</button>
 			<button type="button" class="lc-btn d" onclick="lc_dnswildoff();">Quitar</button>
 			<span id="lc_wstat" style="margin-left:8px"></span>
@@ -527,7 +527,7 @@ function initial(){
 			<span style="color:#9fb3c8;font:12px Consolas,monospace">.</span>
 				<input class="lc-in" id="lc_cddomain" list="lc_cddoms" style="width:150px" placeholder="dominio"><datalist id="lc_cddoms"></datalist>
 			<span style="color:#9fb3c8">&rarr;</span>
-			<input class="lc-in" id="lc_cdback" style="width:160px" placeholder="192.168.1.10:8123">
+			<input class="lc-in" id="lc_cdback" style="width:160px" placeholder="192.168.0.50:8123">
 			<select class="lc-in" id="lc_cdscheme" style="width:160px">
 				<option value="http">http</option>
 				<option value="https">https</option>
