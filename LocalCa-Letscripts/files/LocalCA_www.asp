@@ -112,6 +112,7 @@ function lc_render(){
 	$j("#lc_time").html(lc_esc(localca.time||''));
 	lc_renderDns();
 	lc_renderCaddy();
+	lc_renderBackups();
 }
 
 // --- DNS local (split-horizon): tabla tipo DHCP de dispositivos en linea ---
@@ -173,7 +174,6 @@ function lc_dnswildoff(){
 function lc_renderCaddy(){
 	if(!localca) return;
 	var dom=localca.domain||'example.com';
-	$j("#lc_dom4").text(dom);
 	var cd=localca.caddy||{installed:0,running:0,routes:[]};
 	var st;
 	if(!cd.installed){
@@ -184,20 +184,29 @@ function lc_renderCaddy(){
 	}
 	$j("#lc_cdstat").html(st);
 	var rt=cd.routes||[], rows='';
+	// dominios conocidos (base + los de las rutas) para el datalist del formulario
+	var doms=[dom], seen={}; seen[dom]=1;
+	for(var k=0;k<rt.length;k++){ var rdk=rt[k].domain||dom; if(!seen[rdk]){ seen[rdk]=1; doms.push(rdk); } }
+	var dl=''; for(var kk=0;kk<doms.length;kk++) dl+='<option value="'+lc_esc(doms[kk])+'">';
+	$j("#lc_cddoms").html(dl);
+	if(!($j("#lc_cddomain").val()||'').trim()) $j("#lc_cddomain").val(dom);
 	for(var i=0;i<rt.length;i++){
 		var r=rt[i];
+		var rdom=r.domain||dom;
+		var fqdn=r.fqdn||((r.host==='@')?rdom:(r.host+'.'+rdom));
 		var sch=(r.scheme==='https')?('https'+(r.skipverify?' <span style="color:#9fb3c8">(sin verif.)</span>':'')):'http';
 		var schval=(r.scheme==='https')?(r.skipverify?'https-noverify':'https'):'http';
 		var authc=r.auth?('<span class="lc-ok" title="usuario: '+lc_esc(r.authuser)+'">&#128274; '+lc_esc(r.authuser)+'</span>'):'<span style="color:#9fb3c8">&mdash;</span>';
-		var editb='<button type="button" class="lc-btn" onclick="lc_caddyedit(\''+lc_esc(r.host)+'\',\''+lc_esc(r.backend)+'\',\''+schval+'\');">Editar</button>';
+		var ha=lc_esc(r.host), da=lc_esc(rdom);
+		var editb='<button type="button" class="lc-btn" onclick="lc_caddyedit(\''+ha+'\',\''+lc_esc(r.backend)+'\',\''+schval+'\',\''+da+'\');">Editar</button>';
 		var authb=r.auth
-			?'<button type="button" class="lc-btn d" onclick="lc_caddyauthoff(\''+lc_esc(r.host)+'\');">Quitar clave</button>'
-			:'<button type="button" class="lc-btn" onclick="lc_caddyauth(\''+lc_esc(r.host)+'\');">Proteger</button>';
-		rows+='<tr><td><b>'+lc_esc(r.host)+'</b><span style="color:#9fb3c8">.'+lc_esc(dom)+'</span></td>'
+			?'<button type="button" class="lc-btn d" onclick="lc_caddyauthoff(\''+ha+'\',\''+da+'\');">Quitar clave</button>'
+			:'<button type="button" class="lc-btn" onclick="lc_caddyauth(\''+ha+'\',\''+da+'\');">Proteger</button>';
+		rows+='<tr><td><b>'+lc_esc(fqdn)+'</b></td>'
 			+'<td style="font:12px Consolas,monospace">'+lc_esc(r.backend)+'</td>'
 			+'<td>'+sch+'</td>'
 			+'<td>'+authc+'</td>'
-			+'<td>'+editb+' '+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+lc_esc(r.host)+'\');">Quitar</button></td></tr>';
+			+'<td>'+editb+' '+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+ha+'\',\''+da+'\');">Quitar</button></td></tr>';
 	}
 	if(!rows) rows='<tr><td colspan="5" style="text-align:center;color:#9fb3c8">No hay rutas. Anade una abajo.</td></tr>';
 	$j("#lc_cdbody").html(rows);
@@ -206,43 +215,79 @@ function lc_caddyadd(){
 	var h=($j("#lc_cdhost").val()||'').trim().toLowerCase();
 	var b=($j("#lc_cdback").val()||'').trim();
 	var s=$j("#lc_cdscheme").val()||'http';
-	if(!h){ alert('Escribe el host (subdominio).'); return; }
-	if(!/^[a-z0-9][a-z0-9-]*$/.test(h)){ alert('Host invalido (solo letras, numeros y guiones).'); return; }
+	var d=($j("#lc_cddomain").val()||'').trim().toLowerCase();
+	if(!h){ alert('Escribe el host (subdominio) o @ para el dominio raiz.'); return; }
+	if(h!=='@' && !/^[a-z0-9][a-z0-9-]*$/.test(h)){ alert('Host invalido (letras, numeros y guiones, o @ para el apex).'); return; }
 	if(!/^[0-9a-zA-Z._-]+:[0-9]{1,5}$/.test(b)){ alert('Backend invalido. Usa ip:puerto, p.ej. 192.168.1.10:8123'); return; }
-	lc_action("caddyadd|"+h+"|"+b+"|"+s, 10);
+	if(d && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)){ alert('Dominio invalido (p.ej. ejemplo.com).'); return; }
+	lc_action("caddyadd|"+h+"|"+b+"|"+s+"|"+d, 10);
 }
-function lc_caddyedit(h,b,s){
+function lc_caddyedit(h,b,s,d){
 	$j("#lc_cdhost").val(h);
 	$j("#lc_cdback").val(b);
 	$j("#lc_cdscheme").val(s);
+	$j("#lc_cddomain").val(d||'');
 	$j("#lc_cdaddbtn").text("Guardar cambios");
 	var el=document.getElementById('lc_cdhost');
 	if(el&&el.scrollIntoView){ try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){ el.scrollIntoView(); } }
 	var bk=document.getElementById('lc_cdback'); if(bk) bk.focus();
 }
-function lc_caddydel(h){
-	if(!confirm("Quitar la ruta "+h+" de Caddy?")) return;
-	lc_action("caddydel|"+h+"|", 8);
+function lc_cdfqdn(h,d){ return (h==='@')?d:(h+'.'+d); }
+function lc_caddydel(h,d){
+	if(!confirm("Quitar la ruta "+lc_cdfqdn(h,d)+" de Caddy?")) return;
+	lc_action("caddydel|"+h+"|"+(d||''), 8);
 }
-function lc_caddyauth(h){
-	var u=prompt("Usuario para proteger "+h+" (Basic Auth):",""); if(!u) return;
+function lc_caddyauth(h,d){
+	var u=prompt("Usuario para proteger "+lc_cdfqdn(h,d)+" (Basic Auth):",""); if(!u) return;
 	if(u.indexOf('|')>=0){ alert('El usuario no puede contener el caracter |'); return; }
-	var p=prompt("Contrasena para "+h+":\n(en el router solo se guarda el hash bcrypt, nunca la contrasena)",""); if(!p) return;
+	var p=prompt("Contrasena para "+lc_cdfqdn(h,d)+":\n(en el router solo se guarda el hash bcrypt, nunca la contrasena)",""); if(!p) return;
 	if(p.indexOf('|')>=0){ alert('La contrasena no puede contener el caracter |'); return; }
-	lc_action("caddyauth|"+h+"|"+u+"|"+p, 10);
+	lc_action("caddyauth|"+h+"|"+u+"|"+p+"|"+(d||''), 10);
 }
-function lc_caddyauthoff(h){
-	if(!confirm("Quitar la proteccion usuario/contrasena de "+h+"?")) return;
-	lc_action("caddyauthoff|"+h+"|", 8);
+function lc_caddyauthoff(h,d){
+	if(!confirm("Quitar la proteccion usuario/contrasena de "+lc_cdfqdn(h,d)+"?")) return;
+	lc_action("caddyauthoff|"+h+"|"+(d||''), 8);
 }
 function lc_caddyinstall(){
 	if(!confirm("Instalar Caddy en el router?\nDescargara el binario (~47MB) a /opt, creara el init y abrira el :443 en el firewall.")) return;
 	lc_action("caddyinstall|||", 60, 62000);
 }
+// --- Copia de seguridad / restauracion ---
+function lc_renderBackups(){
+	if(!localca) return;
+	var bk=localca.backups||[], rows='';
+	for(var i=0;i<bk.length;i++){
+		var kb=Math.max(1,Math.round((bk[i].size||0)/1024));
+		rows+='<tr><td style="font:12px Consolas,monospace">'+lc_esc(bk[i].file)+'</td>'
+			+'<td>'+kb+' KB</td>'
+			+'<td><button type="button" class="lc-btn d" onclick="lc_restore(\''+lc_esc(bk[i].file)+'\');">Restaurar</button></td></tr>';
+	}
+	if(!rows) rows='<tr><td colspan="3" style="text-align:center;color:#9fb3c8">No hay copias todavia.</td></tr>';
+	$j("#lc_bkbody").html(rows);
+}
+function lc_backup(){
+	if(!confirm("Crear una copia de seguridad de LocalCA + Caddy?\n\nIncluye la CA (clave privada), certificados, credenciales DNS y las rutas de Caddy: CONTIENE SECRETOS. Se guarda en el router (600); sacala por SCP y guardala en lugar seguro.")) return;
+	lc_action("backup|||", 12);
+}
+function lc_restore(f){
+	if(!confirm("Restaurar desde "+f+" ?\n\nSOBRESCRIBE la CA, certificados, credenciales y rutas actuales por las de la copia. No se puede deshacer.")) return;
+	lc_action("restore|"+f+"|", 12);
+}
 
+// True si el usuario esta escribiendo/seleccionando en un campo del panel:
+// evita que el refresco automatico reconstruya las tablas y borre lo que teclea.
+function lc_isEditing(){
+	var a=document.activeElement; if(!a) return false;
+	var tag=(a.tagName||'').toUpperCase();
+	if(tag!=='INPUT'&&tag!=='SELECT'&&tag!=='TEXTAREA') return false;
+	var w=document.getElementById('lc_wrap');
+	return !!(w&&w.contains(a));
+}
 function lc_fetch(){
 	$j.ajax({url:"/ext/LocalCA/localca_data.js",dataType:"script",cache:false,
-		success:function(){ localca=(typeof window.localca!="undefined")?window.localca:localca; lc_render();
+		success:function(){ localca=(typeof window.localca!="undefined")?window.localca:localca;
+			if(lc_isEditing()){ $j("#lc_live").html('<span class="lc-dot" style="background:#f1c40f"></span>en edicion (pausado)'); return; }
+			lc_render();
 			$j("#lc_live").html('<span class="lc-dot" style="background:#2ecc40"></span>datos al dia'); },
 		error:function(){ $j("#lc_live").html('<span class="lc-dot" style="background:#ff6b6b"></span>sin datos'); }});
 }
@@ -478,8 +523,9 @@ function initial(){
 	<div style="margin-top:12px;padding:10px 12px;border:1px solid #2b3b52;border-radius:8px;background:#0e1b2e">
 		<b style="color:#2ee0b0">Anadir / editar ruta</b>
 		<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-			<input class="lc-in" id="lc_cdhost" style="width:120px" placeholder="host (p.ej. ha)">
-			<span style="color:#9fb3c8;font:12px Consolas,monospace">.<span id="lc_dom4"></span></span>
+			<input class="lc-in" id="lc_cdhost" style="width:100px" placeholder="host (ha, o @)">
+			<span style="color:#9fb3c8;font:12px Consolas,monospace">.</span>
+				<input class="lc-in" id="lc_cddomain" list="lc_cddoms" style="width:150px" placeholder="dominio"><datalist id="lc_cddoms"></datalist>
 			<span style="color:#9fb3c8">&rarr;</span>
 			<input class="lc-in" id="lc_cdback" style="width:160px" placeholder="192.168.1.10:8123">
 			<select class="lc-in" id="lc_cdscheme" style="width:160px">
@@ -490,6 +536,18 @@ function initial(){
 			<button type="button" class="lc-btn p" id="lc_cdaddbtn" onclick="lc_caddyadd();">Anadir</button>
 		</div>
 	</div>
+</div>
+
+<div class="lc-sec">
+	<h2>Copia de seguridad y restauracion</h2>
+	<div style="font:11px Arial;color:#cfe0ff;margin-bottom:8px">
+		Guarda/recupera toda la configuracion de LocalCA + Caddy: CA (clave privada), certificados, cuenta y certificados de Let's Encrypt, credenciales DNS, rutas y Basic Auth, dominio y DNS local. <b style="color:#ffb86b">La copia contiene claves privadas</b>: se guarda en el router (600); sacala por SCP desde <span style="font:12px Consolas,monospace">/jffs/addons/LocalCA.d/backups/</span> y guardala en lugar seguro.
+	</div>
+	<button type="button" class="lc-btn p" onclick="lc_backup();">Crear copia de seguridad</button>
+	<table class="lc-tbl" style="margin-top:10px">
+		<thead><tr><th>Fichero</th><th style="width:90px">Tamano</th><th style="width:140px">Accion</th></tr></thead>
+		<tbody id="lc_bkbody"></tbody>
+	</table>
 </div>
 
 </div>

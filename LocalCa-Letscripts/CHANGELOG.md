@@ -4,6 +4,19 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.4.0] - 2026-12-23
+
+### Añadido
+- **Caddy multi-dominio**: cada ruta puede vivir en **su propio dominio** (no solo en el dominio base). Útil cuando el router publica varios dominios (p. ej. uno general y otro dedicado a Home Assistant). LocalCA genera **un bloque de sitio por dominio** en el `Caddyfile`, cada uno con **su propio certificado** (`<dominio>.crt/.key` si existe, o `tls internal`).
+  - El formulario de rutas incorpora un campo **dominio** (con autocompletado de los dominios ya conocidos) junto al host y el backend.
+  - El **host `@`** publica el **dominio raíz** (apex), p. ej. el propio `dominio.net`, además de los subdominios `host.dominio`.
+  - Las rutas existentes de una sola línea (sin dominio) siguen funcionando igual: el dominio vacío equivale al **dominio base** (totalmente retrocompatible).
+  - Comandos ampliados con `[dominio]` opcional: `caddyadd <host|@> <ip:puerto> [esquema] [dominio]`, `caddydel <host> [dominio]`, `caddyauth <host> <user> <pass> [dominio]`, `caddyauthoff <host> [dominio]`.
+- **Copia de seguridad y restauración** (nueva sección del panel y comandos `backup` / `restore`): guarda/recupera en un `.tar.gz` toda la configuración — CA (clave privada), certificados, cuenta y certificados de Let's Encrypt, credenciales DNS, rutas y Basic Auth de Caddy, dominio y DNS local. La copia se guarda en `/jffs/addons/LocalCA.d/backups/` con permisos **600**; **contiene claves privadas**, por lo que debe sacarse por SCP y guardarse en lugar seguro (el panel nunca la expone por web).
+
+### Corregido
+- **El panel borraba el texto mientras se escribía**: el refresco automático (cada 8 s) reconstruía las tablas y vaciaba los campos antes de poder pulsar *Aplicar* (p. ej. al asignar un hostname en el DNS local). Ahora el refresco **se pausa automáticamente** mientras hay un campo del panel en edición (indicador «en edición (pausado)») y no vuelve a borrar lo tecleado.
+
 ## [v0.3.0] - 2026-12-23
 
 ### Añadido
