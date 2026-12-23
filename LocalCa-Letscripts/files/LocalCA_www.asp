@@ -126,7 +126,10 @@ function lc_dnsRow(host,ip,mapped,idx,offline){
 function lc_renderDns(){
 	if(!localca) return;
 	var dom=localca.domain||'example.com';
-	$j("#lc_dom1").text('.'+dom); $j("#lc_dom2").text(dom);
+	$j("#lc_dom1").text('.'+dom); $j("#lc_dom2").text(dom); $j("#lc_dom3").text('.'+dom);
+	var w=localca.dnswild||'';
+	$j("#lc_wip").val(w);
+	$j("#lc_wstat").html(w?('<span class="lc-ok">&#10003; activo &rarr; '+lc_esc(w)+'</span>'):'<span style="color:#9fb3c8">desactivado</span>');
 	var map={}; (localca.dnsmap||[]).forEach(function(m){ map[m.host]=m.ip; });
 	var ip2host={}; for(var k in map){ ip2host[map[k]]=k; }
 	var rows='', shown={};
@@ -153,6 +156,16 @@ function lc_dnsdel(idx){
 	var h=(el.value||'').trim(); if(!h) return;
 	if(!confirm("Quitar "+h+" del DNS local?")) return;
 	lc_action("dnsdel|"+h+"|", 8);
+}
+function lc_dnswild(){
+	var ip=($j("#lc_wip").val()||'').trim();
+	if(!ip){ alert('Escribe la IP del proxy (NPM).'); return; }
+	lc_action("dnswild|"+ip+"|", 8);
+}
+function lc_dnswildoff(){
+	var d=(localca&&localca.domain)||'';
+	if(!confirm("Desactivar el comodin *."+d+" ?")) return;
+	lc_action("dnswild|off|", 8);
 }
 
 function lc_fetch(){
@@ -349,6 +362,16 @@ function initial(){
 		<thead><tr><th>Hostname (editable)</th><th style="width:150px">Dominio</th><th style="width:130px">IP</th><th style="width:190px">Accion</th></tr></thead>
 		<tbody id="lc_dnsbody"></tbody>
 	</table>
+	<div style="margin-top:12px;padding:10px 12px;border:1px solid #2b3b52;border-radius:8px;background:#0e1b2e">
+		<b style="color:#2ee0b0">Comodin split-horizon</b>
+		<span style="color:#cfe0ff;font:11px Arial">&mdash; manda <code style="font-family:Consolas,monospace;color:#ffe58a">*<span id="lc_dom3"></span></code> al proxy (NPM) dentro de casa, con un solo certificado Let's Encrypt.</span>
+		<div style="margin-top:8px">
+			IP del proxy (NPM): <input class="lc-in" id="lc_wip" style="width:150px" placeholder="192.168.50.126">
+			<button type="button" class="lc-btn p" onclick="lc_dnswild();">Activar comodin</button>
+			<button type="button" class="lc-btn d" onclick="lc_dnswildoff();">Quitar</button>
+			<span id="lc_wstat" style="margin-left:8px"></span>
+		</div>
+	</div>
 </div>
 
 </div>

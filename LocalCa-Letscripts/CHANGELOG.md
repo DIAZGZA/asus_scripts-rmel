@@ -4,6 +4,13 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.2.2] - 2026-12-23
+
+### Añadido
+- **Comodín split-horizon** en el gestor de DNS local: comando **`dnswildcard <ip>`** (y `dnswildcard off`) y botón **«Activar comodín»** en el panel. Escribe `address=/<dominio>/<ip>` en `dnsmasq.conf.add`, de modo que **todos** los subdominios `*.<dominio>` resuelven dentro de casa a la IP del proxy (p. ej. Nginx Proxy Manager), con **un solo certificado comodín de Let's Encrypt** válido dentro y fuera.
+  - Las entradas de host específicas (`address=/host.dominio/ip`) siguen teniendo prioridad por ser más específicas (dnsmasq usa la coincidencia más larga).
+  - Nuevo campo `dnswild` en los datos del panel con el estado actual del comodín.
+
 ## [v0.2.1] - 2026-12-23
 
 ### Corregido
