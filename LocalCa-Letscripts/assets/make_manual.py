@@ -1,0 +1,355 @@
+# -*- coding: utf-8 -*-
+"""Generador del Manual de LocalCA (es) en PDF. reportlab Platypus.
+Uso:  python make_manual.py [salida.pdf]
+"""
+import sys, os
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+                                PageBreak, Image, HRFlowable, KeepTogether)
+
+VERSION = "v0.3.0"
+FECHA = "Diciembre 2026"
+REPO = "github.com/DIAZGZA/asus_scripts-rmel \u00b7 LocalCa-Letscripts"
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "Manual-LocalCA-es.pdf")
+
+# ---- Paleta ----
+C_DARK = colors.HexColor("#0a2436")
+C_TEAL = colors.HexColor("#156a52")
+C_ACCENT = colors.HexColor("#1f6fff")
+C_GREEN = colors.HexColor("#156a3a")
+C_GREENL = colors.HexColor("#2ecc71")
+C_PANEL = colors.HexColor("#4D595D")
+C_PANELH = colors.HexColor("#2F3A3E")
+C_BOXBG = colors.HexColor("#eef4f8")
+C_BOXBD = colors.HexColor("#cdd9e2")
+C_CODEBG = colors.HexColor("#0e1b2e")
+C_NOTEBG = colors.HexColor("#fff7e0")
+C_NOTEBD = colors.HexColor("#ffd21f")
+C_PURPLE = colors.HexColor("#8e44ad")
+C_GREY = colors.HexColor("#6b7a82")
+
+ss = getSampleStyleSheet()
+H1 = ParagraphStyle("H1", parent=ss["Heading1"], fontName="Helvetica-Bold", fontSize=16,
+                    textColor=C_DARK, spaceBefore=6, spaceAfter=8, leading=20)
+H2 = ParagraphStyle("H2", parent=ss["Heading2"], fontName="Helvetica-Bold", fontSize=12.5,
+                    textColor=C_TEAL, spaceBefore=10, spaceAfter=4, leading=15)
+BODY = ParagraphStyle("BODY", parent=ss["BodyText"], fontName="Helvetica", fontSize=10,
+                      textColor=colors.HexColor("#1c2b33"), leading=14, spaceAfter=5, alignment=TA_LEFT)
+BUL = ParagraphStyle("BUL", parent=BODY, leftIndent=12, bulletIndent=2, spaceAfter=3)
+CODE = ParagraphStyle("CODE", parent=BODY, fontName="Courier", fontSize=8.8, textColor=colors.white,
+                      leading=12, leftIndent=2, rightIndent=2)
+CODECMT = ParagraphStyle("CODECMT", parent=CODE, textColor=colors.HexColor("#8fd3ff"))
+NOTE = ParagraphStyle("NOTE", parent=BODY, fontSize=9, textColor=colors.HexColor("#5b4a10"), leading=12, spaceAfter=0)
+CELL = ParagraphStyle("CELL", parent=BODY, fontSize=9, leading=12, spaceAfter=0)
+CELLB = ParagraphStyle("CELLB", parent=CELL, fontName="Helvetica-Bold")
+CELLC = ParagraphStyle("CELLC", parent=CELL, fontName="Courier", fontSize=8.3, textColor=C_DARK)
+CELLW = ParagraphStyle("CELLW", parent=CELL, textColor=colors.white)
+CELLWB = ParagraphStyle("CELLWB", parent=CELLW, fontName="Helvetica-Bold")
+TITLE = ParagraphStyle("TITLE", parent=H1, fontSize=24, alignment=TA_CENTER, textColor=C_DARK, leading=28)
+SUB = ParagraphStyle("SUB", parent=BODY, fontSize=12, alignment=TA_CENTER, textColor=C_TEAL, leading=16)
+SMALLC = ParagraphStyle("SMALLC", parent=BODY, fontSize=9, alignment=TA_CENTER, textColor=C_GREY)
+CAP = ParagraphStyle("CAP", parent=BODY, fontSize=8.5, alignment=TA_CENTER, textColor=C_GREY, spaceBefore=3, spaceAfter=8)
+
+story = []
+
+def H(num, title): story.append(Paragraph(f"{num}. {title}", H1))
+def Sub(t): story.append(Paragraph(t, H2))
+def P(t): story.append(Paragraph(t, BODY))
+def B(t): story.append(Paragraph(f"\u2022&nbsp;&nbsp;{t}", BUL))
+def Sp(h=6): story.append(Spacer(1, h))
+
+def Code(lines, comments=None):
+    """Bloque de codigo oscuro. lines: lista de str."""
+    rows = [[Paragraph(l.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;"), CODE)] for l in lines]
+    t = Table(rows, colWidths=[165*mm])
+    t.setStyle(TableStyle([
+        ("BACKGROUND",(0,0),(-1,-1),C_CODEBG),
+        ("TOPPADDING",(0,0),(-1,-1),2),("BOTTOMPADDING",(0,0),(-1,-1),2),
+        ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),8),
+        ("ROUNDEDCORNERS",[5,5,5,5]),
+    ]))
+    story.append(t); Sp(6)
+
+def Note(t):
+    tb = Table([[Paragraph("\u26a0", ParagraphStyle("i",parent=NOTE,fontSize=12)),
+                 Paragraph(t, NOTE)]], colWidths=[8*mm, 157*mm])
+    tb.setStyle(TableStyle([
+        ("BACKGROUND",(0,0),(-1,-1),C_NOTEBG),
+        ("LINEBEFORE",(0,0),(0,-1),3,C_NOTEBD),
+        ("VALIGN",(0,0),(-1,-1),"TOP"),
+        ("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6),
+        ("LEFTPADDING",(0,0),(0,-1),6),("RIGHTPADDING",(0,0),(-1,-1),8),
+    ]))
+    story.append(tb); Sp(6)
+
+def Tbl(header, rows, widths, code_col=None):
+    data = [[Paragraph(h, CELLWB) for h in header]]
+    for r in rows:
+        cells = []
+        for i, c in enumerate(r):
+            stl = CELLC if (code_col is not None and i in code_col) else CELL
+            cells.append(Paragraph(c, stl))
+        data.append(cells)
+    t = Table(data, colWidths=widths, repeatRows=1)
+    style = [
+        ("BACKGROUND",(0,0),(-1,0),C_PANELH),
+        ("VALIGN",(0,0),(-1,-1),"TOP"),
+        ("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
+        ("LEFTPADDING",(0,0),(-1,-1),6),("RIGHTPADDING",(0,0),(-1,-1),6),
+        ("LINEBELOW",(0,0),(-1,-1),0.5,C_BOXBD),
+        ("LINEAFTER",(0,0),(-2,-1),0.5,C_BOXBD),
+        ("BOX",(0,0),(-1,-1),0.6,C_BOXBD),
+    ]
+    for ri in range(1, len(data)):
+        if ri % 2 == 0:
+            style.append(("BACKGROUND",(0,ri),(-1,ri),colors.HexColor("#f4f8fb")))
+    t.setStyle(TableStyle(style))
+    story.append(t); Sp(6)
+
+def boxrow(items, widths, bg=C_PANEL, fg=True):
+    """Fila de cajas de colores (diagrama simple). items: lista de (titulo, sub)."""
+    cells = []
+    for (title, sub) in items:
+        inner = Paragraph(title, CELLWB if fg else CELLB)
+        subp = Paragraph(sub, CELLW if fg else CELL)
+        c = Table([[inner],[subp]], colWidths=[widths[0]-4])
+        c.setStyle(TableStyle([("ALIGN",(0,0),(-1,-1),"CENTER"),("TOPPADDING",(0,0),(-1,-1),1),("BOTTOMPADDING",(0,0),(-1,-1),1)]))
+        cells.append(c)
+    t = Table([cells], colWidths=widths)
+    t.setStyle(TableStyle([
+        ("BACKGROUND",(0,0),(-1,-1),bg),
+        ("VALIGN",(0,0),(-1,-1),"MIDDLE"),
+        ("TOPPADDING",(0,0),(-1,-1),8),("BOTTOMPADDING",(0,0),(-1,-1),8),
+        ("INNERGRID",(0,0),(-1,-1),2,colors.white),
+        ("ROUNDEDCORNERS",[6,6,6,6]),
+    ]))
+    story.append(t); Sp(4)
+
+# ========================= PORTADA =========================
+logo = os.path.join(ASSETS, "logo-panel.png")
+Sp(30)
+if os.path.exists(logo):
+    try:
+        from PIL import Image as PILImage
+        iw, ih = PILImage.open(logo).size
+        w = 70*mm; h = w*ih/iw
+        story.append(Image(logo, width=w, height=h, hAlign="CENTER")); Sp(14)
+    except Exception:
+        pass
+story.append(Paragraph("Manual de instalaci\u00f3n y uso", TITLE)); Sp(6)
+story.append(Paragraph("Autoridad de Certificaci\u00f3n local + Let's Encrypt (DNS-01) + proxy inverso Caddy<br/>para routers ASUSWRT-Merlin", SUB)); Sp(16)
+story.append(Paragraph(f"Versi\u00f3n {VERSION} \u00b7 {FECHA} \u00b7 by DIAZGZA", SMALLC)); Sp(2)
+story.append(Paragraph(REPO, SMALLC))
+story.append(PageBreak())
+
+# ========================= 1 =========================
+H(1, "\u00bfQu\u00e9 es LocalCA?")
+P("LocalCA convierte tu router ASUS en una <b>autoridad de certificaci\u00f3n local</b>, en un <b>cliente de Let's Encrypt</b> y, desde la v0.3.0, en un <b>proxy inverso propio</b> (Caddy). As\u00ed el router emite, renueva, despliega y <b>publica</b> tus servicios con HTTPS, sin depender de otros equipos.")
+Sub("Los tres tipos de certificado que gestiona")
+boxrow([("Cliente mTLS (.p12)","firma: CA local"),
+        ("Servidor interno","HTTPS \u00b7 firma: CA local"),
+        ("Let's Encrypt","*.dominio \u00b7 firma p\u00fablica")],
+       [55*mm,55*mm,55*mm], bg=C_TEAL)
+story.append(Paragraph("Cliente, servidor interno y p\u00fablico (comod\u00edn) conviven en el proxy por SNI.", CAP))
+B("<b>Cliente (mTLS):</b> identifica dispositivos o personas con un fichero <b>.p12</b> (iPhone, port\u00e1til\u2026). Lo firma tu CA local.")
+B("<b>Servidor interno:</b> HTTPS para servicios de tu LAN, firmado por tu CA. Admite <b>IPs privadas</b> y nombres internos en el SAN.")
+B("<b>Let's Encrypt p\u00fablico:</b> certificados de confianza mundial (incluido el <b>comod\u00edn</b> <font face='Courier'>*.tudominio</font>) sin abrir puertos, con el reto <b>DNS-01</b>.")
+Sp(2)
+P("Y con el <b>proxy inverso Caddy</b> integrado, el propio router recibe en el <b>:443</b> (dentro y fuera de casa) y reenv\u00eda cada host a su servicio, usando el comod\u00edn de Let's Encrypt y, si quieres, pidiendo <b>usuario y contrase\u00f1a</b> por host.")
+
+# ========================= 2 =========================
+H(2, "Requisitos previos")
+B("Router ASUS con firmware <b>ASUSWRT-Merlin</b> (compatible con SDN / WiFi7).")
+B("<b>Entware</b> montado en un USB (lo usan acme.sh y Caddy).")
+B("Acceso <b>SSH</b> al router (Administraci\u00f3n \u2192 Sistema; habilita SSH solo en la LAN).")
+B("Para <b>Let's Encrypt</b>: un dominio cuyo DNS gestione un proveedor con API (por defecto <b>Dynu</b>).")
+B("Para el <b>proxy</b>: Caddy se instala desde el propio panel con un bot\u00f3n (binario est\u00e1tico oficial).")
+
+# ========================= 3 =========================
+H(3, "Instalaci\u00f3n paso a paso")
+boxrow([("1","SSH al router"),("2","Pega el one-liner"),("3","Abre la pesta\u00f1a LocalCA")],
+       [55*mm,55*mm,55*mm], bg=C_ACCENT)
+P("<b>Pasos 1-2.</b> Conecta por SSH al router y pega esta \u00fanica l\u00ednea:")
+Code(['/usr/sbin/curl -fsL "https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main\\',
+      '/LocalCa-Letscripts/LocalCA" -o /jffs/scripts/LocalCA \\',
+      '  && chmod 0755 /jffs/scripts/LocalCA && /jffs/scripts/LocalCA install'])
+P("El instalador descarga acme.sh, crea la CA ra\u00edz, deja el backend de proxy en <font face='Courier'>none</font>, programa la renovaci\u00f3n autom\u00e1tica y monta la pesta\u00f1a en la web del router.")
+P("<b>Paso 3.</b> Abre la interfaz web del router y entra en la pesta\u00f1a <b>LocalCA</b> (aparece junto a \u201cRed de invitados\u201d).")
+Note("LocalCA no interfiere con el DDNS del router: el DDNS actualiza el registro A (tu IP p\u00fablica) y LocalCA solo crea un registro TXT temporal durante la emisi\u00f3n. Son cosas distintas.")
+
+# ========================= 4 =========================
+H(4, "Backends de proxy: d\u00f3nde se despliegan los certificados")
+P("Eliges d\u00f3nde se colocan los certificados al emitir/renovar. Puedes cambiarlo cuando quieras.")
+boxrow([("Caddy","en el router (recomendado)"),("NPM","Nginx Proxy Manager"),("none","ninguno")],
+       [55*mm,55*mm,55*mm], bg=C_PANEL)
+Tbl(["Backend","Cu\u00e1ndo usarlo","Comando"],
+    [["caddy","Publicas servicios HTTPS <b>desde el propio router</b> (recomendado).","LocalCA proxybackend caddy"],
+     ["npm","Usas Nginx Proxy Manager (p. ej. en Home Assistant).","LocalCA proxybackend npm"],
+     ["none","Solo quieres generar y guardar los certificados.","LocalCA proxybackend none"]],
+    [22*mm, 95*mm, 48*mm], code_col=[2])
+Sub("Proveedor DNS (para Let's Encrypt)")
+P("Por defecto <b>Dynu</b>. acme.sh soporta ~150 proveedores; se selecciona al guardar las credenciales. Las credenciales se introducen <b>por SSH</b> y nunca se piden en el panel.")
+
+# ========================= 5 =========================
+H(5, "CA local y Let's Encrypt: c\u00f3mo conviven")
+P("Un certificado lo firma una sola entidad, y las CA p\u00fablicas <b>no</b> pueden incluir IPs privadas ni nombres internos (.local) en el SAN. Por eso cada tipo cubre un terreno y conviven en el proxy por <b>SNI</b>.")
+Tbl(["Para\u2026","Usa\u2026","El SAN puede llevar"],
+    [["Nombres p\u00fablicos (TV, m\u00f3viles, invitados)","Let's Encrypt comod\u00edn","solo nombres p\u00fablicos"],
+     ["Acceso por IP o nombre interno","CA local","IPs privadas + .local"],
+     ["Identificar clientes (mTLS)","CA local","\u2014"]],
+    [70*mm, 50*mm, 45*mm])
+Sub("El truco: DNS partido (split-horizon)")
+P("Si tu DNS interno resuelve <font face='Courier'>nas.tudominio</font> a la IP de la LAN, el mismo <b>comod\u00edn de Let's Encrypt vale dentro y fuera de casa</b>, con confianza autom\u00e1tica en todos los dispositivos y <b>sin instalar tu CA ra\u00edz</b>. Solo necesitas la CA local para IPs crudas, nombres .local y clientes mTLS.")
+P("Un certificado de la CA local s\u00ed puede combinar varios nombres en un \u00fanico SAN:")
+Code(['LocalCA server nas "*.tudominio.com,192.168.1.10,nas.local"'])
+
+# ========================= 6 =========================
+H(6, "El panel paso a paso")
+B("<b>Barra superior:</b> emitir certificado de <b>servidor</b>, de <b>cliente (.p12)</b>, de <b>Let's Encrypt</b>, y buscar actualizaciones.")
+B("<b>Tarjeta CA ra\u00edz:</b> estado de la CA y <b>descarga del certificado ra\u00edz (.crt)</b> para instalarlo en tus equipos.")
+B("<b>Tarjeta Let's Encrypt:</b> si acme.sh est\u00e1 instalado, proveedor DNS y si las credenciales est\u00e1n configuradas.")
+B("<b>Tarjeta Proxy:</b> backend actual y bot\u00f3n para cambiarlo.")
+B("<b>Tabla de certificados:</b> todos los certificados con su tipo, caducidad, estado y acciones (revocar / desplegar).")
+B("<b>DNS local (split-horizon):</b> tabla con los dispositivos en l\u00ednea; edita el <b>hostname</b> y pulsa <b>Aplicar</b> para que ese nombre resuelva a su IP de la LAN. Bot\u00f3n <b>Activar comod\u00edn</b> para mandar <font face='Courier'>*.tudominio</font> al proxy dentro de casa.")
+B("<b>Proxy inverso (Caddy):</b> gestiona las rutas host \u2192 backend, la protecci\u00f3n por host y la instalaci\u00f3n de Caddy (secci\u00f3n 8).")
+
+# ========================= 7 =========================
+H(7, "Emitir certificados")
+Sub("Servidor interno")
+P("Desde el panel: <b>+ Cert servidor</b>, indica el nombre (CN) y, opcionalmente, SAN separados por coma (comod\u00edn e IP). Por SSH:")
+Code(['LocalCA server ha.tudominio.com "*.tudominio.com,192.168.1.10"'])
+Sub("Cliente (mTLS, .p12)")
+P("Desde el panel: <b>+ Cert cliente (.p12)</b>. Se genera con una contrase\u00f1a aleatoria; para verla por SSH:")
+Code(['LocalCA client iPhone-DIAZGZA','LocalCA p12pass iPhone-DIAZGZA   # muestra la contrase\u00f1a del .p12'])
+Sub("Let's Encrypt comod\u00edn (con Dynu)")
+P("Primero guarda tus credenciales de la <b>API de Dynu</b> (por SSH, nunca en el panel) y luego emite:")
+Code(['LocalCA acmedns dns_dynu TU_CLIENT_ID TU_SECRET','LocalCA acmeissue tudominio.com "*.tudominio.com"'])
+Note("Las claves de API de Dynu (OAuth2) son distintas de las del DDNS del router. Se guardan solo en el router con permisos 600. La validaci\u00f3n DNS-01 crea un TXT _acme-challenge temporal; no abre puertos.")
+
+# ========================= 8 (NUEVO) =========================
+H(8, "Proxy inverso con Caddy (publicar tus servicios)")
+P("Con Caddy, <b>el propio router</b> recibe las peticiones HTTPS en el <b>:443</b> y las reparte a cada servicio seg\u00fan el nombre (host), usando tu <b>comod\u00edn de Let's Encrypt</b>. Todo se gestiona desde la secci\u00f3n <b>Proxy inverso (Caddy)</b> del panel.")
+Sub("8.1  Instalar Caddy")
+P("Si Caddy no est\u00e1 presente, el panel muestra el bot\u00f3n <b>Instalar Caddy</b>. Descarga el binario est\u00e1tico oficial, crea el servicio de arranque, abre el <b>:443</b> en el firewall y lo deja corriendo (y arrancando en cada reinicio). Tambi\u00e9n por SSH:")
+Code(['LocalCA caddyinstall'])
+Sub("8.2  A\u00f1adir, editar y quitar rutas")
+P("En <b>A\u00f1adir / editar ruta</b> indica el <b>host</b> (subdominio), el <b>backend</b> <font face='Courier'>ip:puerto</font> y el <b>esquema</b>. El bot\u00f3n <b>Editar</b> de cada fila precarga el formulario; <b>Quitar</b> elimina la ruta. LocalCA genera y <b>valida</b> el <font face='Courier'>Caddyfile</font> y recarga Caddy solo.")
+Tbl(["Esquema","Cu\u00e1ndo","Ejemplo de backend"],
+    [["http","El servicio habla HTTP en claro.","192.168.1.20:8080"],
+     ["https","El servicio habla HTTPS con un certificado v\u00e1lido.","192.168.1.20:443"],
+     ["https (sin verificar)","El servicio habla HTTPS con certificado propio/autofirmado (p. ej. <b>Home Assistant</b> en 8123).","192.168.1.20:8123"]],
+    [38*mm, 82*mm, 45*mm], code_col=[2])
+P("Por SSH el equivalente es:")
+Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify   # ha.tudominio -> HA',
+      'LocalCA caddyadd nas 192.168.1.30:5000 http',
+      'LocalCA caddydel nas'])
+Sub("8.3  Proteger un host con usuario y contrase\u00f1a (Basic Auth)")
+P("El bot\u00f3n <b>Proteger</b> de cada fila a\u00f1ade una <b>contrase\u00f1a</b> a ese host: Caddy pedir\u00e1 usuario y contrase\u00f1a antes de dejar pasar. \u00datil para servicios que <b>no</b> tienen login propio. La contrase\u00f1a se convierte a <b>hash bcrypt</b> y en el router <b>solo se guarda el hash</b>, nunca el texto. <b>Quitar clave</b> la retira. Por SSH:")
+Code(['LocalCA caddyauth nas usuario MiClaveSegura   # protege nas.tudominio',
+      'LocalCA caddyauthoff nas                        # quita la protecci\u00f3n'])
+Sub("8.4  Acceso desde fuera de casa")
+P("Como Caddy escucha en el <b>:443</b> del router (abierto por <font face='Courier'>caddyinstall</font>), tus hosts son accesibles <b>tambi\u00e9n desde internet</b> con el mismo certificado v\u00e1lido. Aseg\u00farate de proteger con login (propio o Basic Auth) cualquier servicio que expongas.")
+Note("Reenv\u00edo de puertos: si antes publicabas con otro equipo (p. ej. NPM), retira el antiguo reenv\u00edo del :443 para que el :443 externo llegue al router/Caddy.")
+
+# ========================= 9 (NUEVO) =========================
+H(9, "Confiar la CA ra\u00edz y los certificados de cliente en tus equipos")
+P("Para los servicios que uses por el <b>comod\u00edn de Let's Encrypt</b> (con split-horizon) <b>no hace falta instalar nada</b>: ya son de confianza. La CA ra\u00edz solo se instala para acceder por <b>IP cruda</b>, nombres <b>.local</b> o para usar <b>certificados de cliente (mTLS)</b>.")
+Sub("9.1  Descargar la CA ra\u00edz")
+P("En la tarjeta <b>CA ra\u00edz</b> del panel, pulsa <b>Descargar CA ra\u00edz (.crt)</b>. Obtendr\u00e1s <font face='Courier'>rootCA.crt</font>.")
+Sub("9.2  Instalar la CA ra\u00edz seg\u00fan el sistema")
+Tbl(["Sistema","C\u00f3mo instalar la CA ra\u00edz (rootCA.crt)"],
+    [["Windows","Doble clic \u2192 Instalar certificado \u2192 Equipo local \u2192 \u201cEntidades de certificaci\u00f3n ra\u00edz de confianza\u201d."],
+     ["Android","Ajustes \u2192 Seguridad \u2192 Cifrado y credenciales \u2192 Instalar certificado \u2192 Certificado de CA."],
+     ["iOS / iPadOS","Env\u00eda el .crt (AirDrop/correo) \u2192 Ajustes \u2192 Perfil descargado \u2192 Instalar. Luego Ajustes \u2192 General \u2192 Informaci\u00f3n \u2192 <b>Ajustes de confianza de certificados</b> y act\u00edvalo."],
+     ["macOS","Llavero \u2192 Sistema \u2192 importa el .crt \u2192 marca \u201cConfiar siempre\u201d."],
+     ["Linux","cp rootCA.crt /usr/local/share/ca-certificates/ y ejecuta <font face='Courier'>update-ca-certificates</font>."],
+     ["Firefox","Usa su propio almac\u00e9n: Ajustes \u2192 Certificados \u2192 Autoridades \u2192 Importar."]],
+    [30*mm, 135*mm])
+Sub("9.3  Instalar un certificado de cliente (.p12, mTLS)")
+P("El <font face='Courier'>.p12</font> se genera con <b>+ Cert cliente</b> (su contrase\u00f1a se consulta con <font face='Courier'>LocalCA p12pass &lt;nombre&gt;</font>). C\u00f3pialo al dispositivo e impr\u00f3talo:")
+B("<b>Windows:</b> doble clic en el .p12 \u2192 asistente de importaci\u00f3n \u2192 escribe la contrase\u00f1a \u2192 almac\u00e9n \u201cPersonal\u201d.")
+B("<b>Android / iOS:</b> Ajustes \u2192 instalar certificado \u2192 selecciona el .p12 \u2192 escribe la contrase\u00f1a.")
+B("El navegador/cliente lo ofrecer\u00e1 cuando un servicio pida certificado de cliente (mTLS).")
+
+# ========================= 10 (NUEVO) =========================
+H(10, "Home Assistant y la app m\u00f3vil")
+P("Publica Home Assistant con un host propio (p. ej. <font face='Courier'>ha.tudominio</font>) a trav\u00e9s de Caddy. Como HA sirve HTTPS en el 8123 con su propio certificado, usa el esquema <b>https (sin verificar)</b>:")
+Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify'])
+P("Con el <b>split-horizon</b> activado, <font face='Courier'>ha.tudominio</font> resuelve a la IP del router dentro de casa y a tu IP p\u00fablica fuera: <b>la misma URL vale dentro y fuera</b>, siempre con candado v\u00e1lido.")
+Sub("Configurar la app de Home Assistant (Compa\u00f1ero)")
+P("En la app m\u00f3vil: <b>Ajustes \u2192 Compa\u00f1ero \u2192 Configuraci\u00f3n del servidor</b>. Ah\u00ed defines:")
+Tbl(["Campo","Qu\u00e9 poner","Para qu\u00e9"],
+    [["URL interna (red interna)","https://ha.tudominio","Cuando el m\u00f3vil est\u00e1 en tu <b>WiFi</b> de casa."],
+     ["URL externa (red externa)","https://ha.tudominio","Cuando est\u00e1s <b>fuera</b> (datos m\u00f3viles)."]],
+    [45*mm, 60*mm, 60*mm])
+P("Con split-horizon puedes poner <b>la misma URL</b> en ambas; si prefieres separar, pon la interna con el host y la externa igual (ambas pasan por Caddy).")
+Note("Opcional: para que HA registre la IP real del cliente (y no la del router), a\u00f1ade en su configuration.yaml 'http: use_x_forwarded_for: true' y 'trusted_proxies' con la IP del router. No es imprescindible para que funcione el acceso.")
+
+# ========================= 11 =========================
+H(11, "Seguridad")
+B("La <b>clave privada de la CA ra\u00edz</b> y las <b>credenciales de API del DNS</b> se guardan solo en el router (<font face='Courier'>/jffs/addons/LocalCA.d</font>, permisos 600).")
+B("No se muestran en el panel, no se registran en logs, no se env\u00edan a terceros.")
+B("Las credenciales DNS las introduces t\u00fa por SSH; el panel no las pide.")
+B("La contrase\u00f1a de cada .p12 se guarda protegida y se consulta con <font face='Courier'>LocalCA p12pass</font>.")
+B("El <b>Basic Auth</b> de Caddy guarda solo el <b>hash bcrypt</b> de la contrase\u00f1a, nunca el texto plano.")
+
+# ========================= 12 =========================
+H(12, "Ayuda y soluci\u00f3n de problemas")
+Sub("No aparece la pesta\u00f1a LocalCA")
+P("Vuelve a montar la interfaz y recarga la web del router (Ctrl+F5):")
+Code(['/jffs/scripts/LocalCA mountui'])
+Sub("La emisi\u00f3n de Let's Encrypt falla")
+B("Comprueba que guardaste las credenciales: la tarjeta \u201cLet's Encrypt\u201d debe decir <b>configuradas</b>.")
+B("Verifica que el dominio lo gestiona el proveedor correcto (Dynu por defecto).")
+B("Prueba a emitir a mano y mira el mensaje: <font face='Courier'>LocalCA acmeissue tudominio.com \"*.tudominio.com\"</font>")
+Sub("Un host de Caddy da error")
+B("Mira el estado: <font face='Courier'>LocalCA caddystatus</font> y el registro <font face='Courier'>/opt/var/log/caddy.log</font>.")
+B("Si el backend es HTTPS con certificado propio, usa el esquema <b>https (sin verificar)</b>.")
+Sub("Ver el estado y los registros")
+Code(['LocalCA list        # certificados de la CA','LocalCA acmelist    # certificados Let\'s Encrypt',
+      'logread | grep LocalCA   # mensajes del sistema'])
+
+# ========================= 13 =========================
+H(13, "Referencia de comandos")
+Tbl(["Comando","Qu\u00e9 hace"],
+    [["LocalCA install / uninstall / update","Instalar / desinstalar / actualizar"],
+     ["LocalCA cainit [nombre]","Crear la CA ra\u00edz"],
+     ["LocalCA server &lt;cn&gt; [sans]","Emitir certificado de servidor (SAN por coma)"],
+     ["LocalCA client &lt;cn&gt;","Emitir certificado de cliente + .p12"],
+     ["LocalCA revoke &lt;cn&gt;","Revocar un certificado y regenerar la CRL"],
+     ["LocalCA list / rootcrt / p12pass &lt;cn&gt;","Listar / mostrar CA ra\u00edz / ver contrase\u00f1a .p12"],
+     ["LocalCA acmedns dns_dynu &lt;Id&gt; &lt;Secret&gt;","Guardar credenciales DNS (Dynu)"],
+     ["LocalCA acmeissue &lt;dominio&gt; [extra]","Emitir un certificado Let's Encrypt"],
+     ["LocalCA acmerenew","Renovar los certificados Let's Encrypt"],
+     ["LocalCA proxybackend caddy|npm|none","Elegir el backend de proxy"],
+     ["LocalCA deploy &lt;dominio&gt;","Desplegar un certificado al proxy"],
+     ["LocalCA caddyinstall","Instalar Caddy (binario + init + firewall :443)"],
+     ["LocalCA caddyadd &lt;host&gt; &lt;ip:puerto&gt; [http|https|https-noverify]","A\u00f1adir/editar una ruta del proxy"],
+     ["LocalCA caddydel &lt;host&gt;","Quitar una ruta del proxy"],
+     ["LocalCA caddyauth &lt;host&gt; &lt;user&gt; &lt;pass&gt;","Proteger un host con usuario/contrase\u00f1a"],
+     ["LocalCA caddyauthoff &lt;host&gt;","Quitar la protecci\u00f3n de un host"],
+     ["LocalCA dnsadd/dnsdel/dnswildcard/setdomain","Gestionar el DNS local (split-horizon)"]],
+    [92*mm, 73*mm], code_col=[0])
+Sp(4)
+story.append(Paragraph("LocalCA \u00b7 for Entware Add-ons \u00b7 by DIAZGZA \u00b7 Licencia MIT", SMALLC))
+
+# ========================= Pie de pagina =========================
+def footer(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Helvetica", 7.5)
+    canvas.setFillColor(C_GREY)
+    canvas.drawString(20*mm, 10*mm, f"LocalCA {VERSION} \u00b7 for Entware Add-ons \u00b7 by DIAZGZA")
+    canvas.drawRightString(190*mm, 10*mm, f"P\u00e1gina {doc.page}")
+    canvas.setStrokeColor(C_BOXBD); canvas.setLineWidth(0.5)
+    canvas.line(20*mm, 13*mm, 190*mm, 13*mm)
+    canvas.restoreState()
+
+doc = SimpleDocTemplate(OUT, pagesize=A4, title="Manual LocalCA " + VERSION, author="DIAZGZA",
+                        leftMargin=20*mm, rightMargin=20*mm, topMargin=18*mm, bottomMargin=18*mm)
+doc.build(story, onFirstPage=lambda c,d: None, onLaterPages=footer)
+print("OK ->", OUT)
