@@ -554,8 +554,9 @@ Caddy_Add(){
 	fi
 	printf '%s|%s|%s|%s|%s|%s|%s\n' "$host" "$backend" "$scheme" "$sv" "$au" "$ah" "$dom" >> "$CADDY_ROUTES.tmp"
 	mv -f "$CADDY_ROUTES.tmp" "$CADDY_ROUTES"; chmod 600 "$CADDY_ROUTES"
-	if [ "$host" = "@" ]; then fqdn="$ddisp"; else fqdn="$host.$ddisp"; fi
-	if Caddy_Gen; then Caddy_Reload; Print_Output true "$PASS" "Ruta Caddy: $fqdn -> $scheme://$backend"; fi
+	if [ "$host" = "@" ]; then _addfqdn="$ddisp"; else _addfqdn="$host.$ddisp"; fi
+	_addmsg="Ruta Caddy: $_addfqdn -> $scheme://$backend"   # se construye ANTES de Caddy_Gen (no son locales: Caddy_Gen pisa fqdn)
+	if Caddy_Gen; then Caddy_Reload; Print_Output true "$PASS" "$_addmsg"; fi
 }
 
 Caddy_Del(){

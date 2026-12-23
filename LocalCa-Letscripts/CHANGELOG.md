@@ -4,10 +4,18 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.4.3] - 2026-12-24
+
+### Añadido
+- **Manual avanzado en PDF con imágenes de proceso**: 6 maquetas del panel (datos genéricos) y pasos numerados que cubren crear, generar, editar, desplegar y redirigir. Se incluye el generador reproducible (`assets/make_manual.py` y `assets/make_manual_images.py`).
+
+### Corregido
+- **Mensaje de confirmación al añadir una ruta de Caddy**: mostraba un FQDN equivocado (el de la última ruta) porque `Caddy_Gen` pisaba la variable (en el shell del router no son locales); ahora el mensaje se construye antes de regenerar. La ruta guardada siempre fue correcta.
+
 ## [v0.4.2] - 2026-12-23
 
 ### Cambiado
-- **Gestor de DNS local actualizado a Caddy**: el comod\u00edn split-horizon ya no habla de \u201cNPM\u201d, sino del <b>proxy del router (Caddy)</b>. El campo \u00abIP del proxy\u00bb ahora se <b>rellena autom\u00e1ticamente con la IP del router</b> (nuevo campo <code>lan_ip</code> en los datos del panel), para no confundirlo con otros equipos de la red (p. ej. un m\u00f3dulo SFP+). Placeholders de ejemplo revisados.
+- **Gestor de DNS local actualizado a Caddy**: el comodín split-horizon ya no habla de "NPM", sino del **proxy del router (Caddy)**. El campo «IP del proxy» ahora se **rellena automáticamente con la IP del router** (nuevo campo `lan_ip` en los datos del panel), para no confundirlo con otros equipos de la red (p. ej. un módulo SFP+). Placeholders de ejemplo revisados.
 
 ## [v0.4.1] - 2026-12-23
 

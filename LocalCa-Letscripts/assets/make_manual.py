@@ -11,7 +11,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
                                 PageBreak, Image, HRFlowable, KeepTogether)
 
-VERSION = "v0.4.1"
+VERSION = "v0.4.3"
 FECHA = "Diciembre 2026"
 REPO = "github.com/DIAZGZA/asus_scripts-rmel \u00b7 LocalCa-Letscripts"
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -130,6 +130,35 @@ def boxrow(items, widths, bg=C_PANEL, fg=True):
     ]))
     story.append(t); Sp(4)
 
+def Fig(name, cap, width=165):
+    """Inserta una maqueta del panel (assets/manual-img/) con pie de figura."""
+    p = os.path.join(ASSETS, "manual-img", name)
+    if not os.path.exists(p):
+        return
+    try:
+        from PIL import Image as PILImage
+        iw, ih = PILImage.open(p).size
+        w = width*mm; h = w*ih/iw
+        story.append(Spacer(1, 2))
+        story.append(Image(p, width=w, height=h, hAlign="CENTER"))
+        story.append(Paragraph(cap, CAP))
+    except Exception:
+        pass
+
+def Steps(items, accent=C_ACCENT):
+    """Lista de pasos numerados en cajitas."""
+    for i, it in enumerate(items, 1):
+        num = Table([[Paragraph(str(i), ParagraphStyle('n', parent=CELLWB, alignment=TA_CENTER, fontSize=11))]],
+                    colWidths=[7*mm], rowHeights=[7*mm])
+        num.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),accent),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
+                                 ("ALIGN",(0,0),(-1,-1),"CENTER"),("ROUNDEDCORNERS",[3,3,3,3]),
+                                 ("TOPPADDING",(0,0),(-1,-1),0),("BOTTOMPADDING",(0,0),(-1,-1),0)]))
+        row = Table([[num, Paragraph(it, BODY)]], colWidths=[9*mm, 156*mm])
+        row.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),1),
+                                 ("BOTTOMPADDING",(0,0),(-1,-1),3),("LEFTPADDING",(0,0),(0,-1),0)]))
+        story.append(row)
+    Sp(4)
+
 # ========================= PORTADA =========================
 logo = os.path.join(ASSETS, "logo-panel.png")
 Sp(30)
@@ -141,7 +170,8 @@ if os.path.exists(logo):
         story.append(Image(logo, width=w, height=h, hAlign="CENTER")); Sp(14)
     except Exception:
         pass
-story.append(Paragraph("Manual de instalaci\u00f3n y uso", TITLE)); Sp(6)
+story.append(Paragraph("Manual avanzado", TITLE)); Sp(2)
+story.append(Paragraph("instalaci\u00f3n, uso y procesos con im\u00e1genes", SUB)); Sp(8)
 story.append(Paragraph("Autoridad de Certificaci\u00f3n local + Let's Encrypt (DNS-01) + proxy inverso Caddy<br/>para routers ASUSWRT-Merlin", SUB)); Sp(16)
 story.append(Paragraph(f"Versi\u00f3n {VERSION} \u00b7 {FECHA} \u00b7 by DIAZGZA", SMALLC)); Sp(2)
 story.append(Paragraph(REPO, SMALLC))
@@ -210,26 +240,44 @@ Code(['LocalCA server nas "*.tudominio.com,192.168.1.10,nas.local"'])
 
 # ========================= 6 =========================
 H(6, "El panel paso a paso")
-B("<b>Barra superior:</b> emitir certificado de <b>servidor</b>, de <b>cliente (.p12)</b>, de <b>Let's Encrypt</b>, y buscar actualizaciones.")
-B("<b>Tarjeta CA ra\u00edz:</b> estado de la CA y <b>descarga del certificado ra\u00edz (.crt)</b> para instalarlo en tus equipos.")
-B("<b>Tarjeta Let's Encrypt:</b> si acme.sh est\u00e1 instalado, proveedor DNS y si las credenciales est\u00e1n configuradas.")
-B("<b>Tarjeta Proxy:</b> backend actual y bot\u00f3n para cambiarlo.")
-B("<b>Tabla de certificados:</b> todos los certificados con su tipo, caducidad, estado y acciones (revocar / desplegar).")
-B("<b>DNS local (split-horizon):</b> tabla con los dispositivos en l\u00ednea; edita el <b>hostname</b> y pulsa <b>Aplicar</b> para que ese nombre resuelva a su IP de la LAN. Bot\u00f3n <b>Activar comod\u00edn</b> para mandar <font face='Courier'>*.tudominio</font> al proxy dentro de casa.")
-B("<b>Proxy inverso (Caddy):</b> gestiona las rutas host \u2192 backend, la protecci\u00f3n por host y la instalaci\u00f3n de Caddy (secci\u00f3n 8).")
+P("Todo LocalCA se gestiona desde una pesta\u00f1a en la web del router. Este es el mapa de sus zonas (los n\u00fameros se corresponden con la lista de abajo):")
+Fig("01_overview.png", "Mapa del panel LocalCA. Las im\u00e1genes de este manual son maquetas con datos de ejemplo (tudominio.com, 192.168.1.x).")
+B("<b>1 &middot; Barra superior:</b> emitir certificado de <b>servidor</b>, de <b>cliente (.p12)</b>, de <b>Let's Encrypt</b>, y buscar actualizaciones.")
+B("<b>2 &middot; Tarjeta CA ra\u00edz:</b> estado de la CA y <b>descarga del certificado ra\u00edz (.crt)</b> para instalarlo en tus equipos.")
+B("<b>3 &middot; Tarjeta Let's Encrypt:</b> si acme.sh est\u00e1 instalado, proveedor DNS y si las credenciales est\u00e1n configuradas.")
+B("<b>4 &middot; Tarjeta Proxy:</b> backend actual y bot\u00f3n para cambiarlo.")
+B("<b>5 &middot; Tabla de certificados:</b> todos los certificados con su tipo, caducidad, estado y acciones (<b>revocar</b> / <b>desplegar</b>).")
+B("<b>6 &middot; DNS local (split-horizon):</b> tabla con los dispositivos en l\u00ednea; edita el <b>hostname</b> y pulsa <b>Aplicar</b> para que ese nombre resuelva a su IP de la LAN. Bot\u00f3n <b>Activar comod\u00edn</b> para mandar <font face='Courier'>*.tudominio</font> al proxy dentro de casa.")
+B("<b>7 &middot; Proxy inverso (Caddy):</b> gestiona las rutas host \u2192 backend, la protecci\u00f3n por host y la instalaci\u00f3n de Caddy (secci\u00f3n 8).")
+B("<b>8 &middot; Copia de seguridad:</b> crear y restaurar una copia completa en un \u00fanico <font face='Courier'>.tar.gz</font>.")
 
 # ========================= 7 =========================
-H(7, "Emitir certificados")
-Sub("Servidor interno")
-P("Desde el panel: <b>+ Cert servidor</b>, indica el nombre (CN) y, opcionalmente, SAN separados por coma (comod\u00edn e IP). Por SSH:")
-Code(['LocalCA server ha.tudominio.com "*.tudominio.com,192.168.1.10"'])
-Sub("Cliente (mTLS, .p12)")
-P("Desde el panel: <b>+ Cert cliente (.p12)</b>. Se genera con una contrase\u00f1a aleatoria; para verla por SSH:")
+H(7, "Crear y generar certificados")
+P("Las tres acciones de la <b>barra superior</b> crean los tres tipos de certificado. A continuaci\u00f3n, cada proceso paso a paso (panel y equivalente por SSH).")
+Fig("02_issue.png", "Formularios de emisi\u00f3n: certificado de servidor, de cliente (.p12) y comandos de Let's Encrypt.")
+Sub("7.1  Servidor interno (firmado por tu CA local)")
+Steps(["Pulsa <b>+ Cert servidor</b> en la barra superior.",
+       "Escribe el <b>nombre (CN)</b>, p. ej. <font face='Courier'>ha.tudominio.com</font>.",
+       "Opcional: a\u00f1ade los <b>SAN</b> separados por coma \u2014 comod\u00edn, <b>IP privada</b> o nombre <b>.local</b> (lo que una CA p\u00fablica no permite).",
+       "Pulsa <b>Emitir servidor</b>. El certificado aparece en la tabla (secci\u00f3n 7.4)."])
+P("Equivalente por SSH:")
+Code(['LocalCA server ha.tudominio.com "*.tudominio.com,192.168.1.10,nas.local"'])
+Sub("7.2  Cliente (mTLS, fichero .p12)")
+Steps(["Pulsa <b>+ Cert cliente (.p12)</b> y dale un nombre (p. ej. <font face='Courier'>iPhone-DIAZGZA</font>).",
+       "Se genera un <font face='Courier'>.p12</font> con una <b>contrase\u00f1a aleatoria</b>.",
+       "Consulta esa contrase\u00f1a con <font face='Courier'>LocalCA p12pass &lt;nombre&gt;</font> para poder importarlo en el dispositivo (secci\u00f3n 9.3)."])
 Code(['LocalCA client iPhone-DIAZGZA','LocalCA p12pass iPhone-DIAZGZA   # muestra la contrase\u00f1a del .p12'])
-Sub("Let's Encrypt comod\u00edn (con Dynu)")
-P("Primero guarda tus credenciales de la <b>API de Dynu</b> (por SSH, nunca en el panel) y luego emite:")
+Sub("7.3  Let's Encrypt comod\u00edn (DNS-01, con Dynu)")
+Steps(["Guarda las credenciales de la <b>API del DNS</b> (Dynu) <b>por SSH</b>, nunca en el panel.",
+       "Emite el comod\u00edn; acme.sh crea un TXT temporal <font face='Courier'>_acme-challenge</font> y lo valida (no abre puertos).",
+       "El certificado se despliega solo al proxy y se renueva autom\u00e1ticamente (ARI)."])
 Code(['LocalCA acmedns dns_dynu TU_CLIENT_ID TU_SECRET','LocalCA acmeissue tudominio.com "*.tudominio.com"'])
 Note("Las claves de API de Dynu (OAuth2) son distintas de las del DDNS del router. Se guardan solo en el router con permisos 600. La validaci\u00f3n DNS-01 crea un TXT _acme-challenge temporal; no abre puertos.")
+Sub("7.4  Tabla de certificados: revocar y DESPLEGAR")
+P("Cada certificado emitido aparece en la tabla con su tipo, caducidad y estado. Dos acciones:")
+Fig("03_certs.png", "Tabla de certificados con las acciones Revocar y Desplegar.")
+B("<b>Revocar:</b> anula el certificado y regenera la <b>CRL</b> (lista de revocados).")
+B("<b>Desplegar:</b> copia ese certificado al <b>proxy (Caddy)</b> y lo recarga, para que empiece a servirlo. Los comodines de Let's Encrypt se despliegan <b>solos</b> al emitir/renovar; el bot\u00f3n es para hacerlo a mano o re-desplegar un cert de la CA local. Por SSH: <font face='Courier'>LocalCA deploy &lt;dominio&gt;</font>.")
 
 # ========================= 8 (NUEVO) =========================
 H(8, "Proxy inverso con Caddy (publicar tus servicios)")
@@ -237,8 +285,15 @@ P("Con Caddy, <b>el propio router</b> recibe las peticiones HTTPS en el <b>:443<
 Sub("8.1  Instalar Caddy")
 P("Si Caddy no est\u00e1 presente, el panel muestra el bot\u00f3n <b>Instalar Caddy</b>. Descarga el binario est\u00e1tico oficial, crea el servicio de arranque, abre el <b>:443</b> en el firewall y lo deja corriendo (y arrancando en cada reinicio). Tambi\u00e9n por SSH:")
 Code(['LocalCA caddyinstall'])
-Sub("8.2  A\u00f1adir, editar y quitar rutas")
-P("En <b>A\u00f1adir / editar ruta</b> indica el <b>host</b> (subdominio), el <b>backend</b> <font face='Courier'>ip:puerto</font> y el <b>esquema</b>. El bot\u00f3n <b>Editar</b> de cada fila precarga el formulario; <b>Quitar</b> elimina la ruta. LocalCA genera y <b>valida</b> el <font face='Courier'>Caddyfile</font> y recarga Caddy solo.")
+Sub("8.2  A\u00f1adir, editar y quitar rutas (redirigir host \u2192 backend)")
+P("Una <b>ruta</b> dice a Caddy: \u201ccuando llegue una petici\u00f3n para este <b>nombre</b>, reenv\u00edala a este <b>servicio</b>\u201d. Proceso para a\u00f1adir una:")
+Fig("04_caddy.png", "Formulario \u00abA\u00f1adir / editar ruta\u00bb y la tabla de rutas con Editar / Proteger / Quitar.")
+Steps(["<b>host</b>: el subdominio (p. ej. <font face='Courier'>ha</font>). Usa <font face='Courier'>@</font> para el dominio ra\u00edz (apex).",
+       "<b>dominio</b>: se autocompleta con los que ya conoces; cada dominio usa su propio certificado (multi-dominio).",
+       "<b>backend</b> <font face='Courier'>ip:puerto</font>: a d\u00f3nde reenviar (p. ej. <font face='Courier'>192.168.1.20:8123</font>).",
+       "<b>esquema</b>: c\u00f3mo habla ese servicio (ver tabla).",
+       "Pulsa <b>Aplicar ruta</b>: LocalCA genera y <b>valida</b> el <font face='Courier'>Caddyfile</font> y recarga Caddy solo."])
+P("El bot\u00f3n <b>Editar</b> de cada fila precarga el formulario; <b>Quitar</b> elimina la ruta.")
 Tbl(["Esquema","Cu\u00e1ndo","Ejemplo de backend"],
     [["http","El servicio habla HTTP en claro.","192.168.1.20:8080"],
      ["https","El servicio habla HTTPS con un certificado v\u00e1lido.","192.168.1.20:443"],
@@ -258,7 +313,16 @@ P("Como Caddy escucha en el <b>:443</b> del router (abierto por <font face='Cour
 Note("Reenv\u00edo de puertos: si antes publicabas con otro equipo (p. ej. NPM), retira el antiguo reenv\u00edo del :443 para que el :443 externo llegue al router/Caddy.")
 Sub("8.5  Copia de seguridad y restauraci\u00f3n")
 P("La secci\u00f3n <b>Copia de seguridad</b> del panel (botones <b>Crear copia</b> y <b>Restaurar</b>, o <font face='Courier'>LocalCA backup</font> / <font face='Courier'>restore</font>) guarda en un \u00fanico <font face='Courier'>.tar.gz</font> <b>toda</b> la configuraci\u00f3n: la CA (clave privada), los certificados, la cuenta y certificados de Let's Encrypt, las credenciales DNS, las rutas y el Basic Auth de Caddy, el dominio y el DNS local. La copia se guarda en <font face='Courier'>/jffs/addons/LocalCA.d/backups/</font> con permisos <b>600</b>.")
+Fig("06_backup.png", "Secci\u00f3n de copia de seguridad: crear una copia y restaurar una anterior.")
 Note("La copia <b>contiene claves privadas</b>: s\u00e1cala por SCP y gu\u00e1rdala en lugar seguro; nunca la subas a internet. El panel no la descarga por web a prop\u00f3sito.")
+
+Sub("8.6  DNS local (split-horizon): el comod\u00edn vale dentro de casa")
+P("Para que una URL p\u00fablica (con el comod\u00edn de Let's Encrypt) funcione <b>igual dentro de casa</b> sin salir a internet, el router resuelve ese nombre a la IP de la LAN. Proceso:")
+Fig("05_dns.png", "DNS local: tabla de dispositivos (hostname editable) y el comod\u00edn split-horizon.")
+Steps(["En la tabla de dispositivos, escribe el <b>hostname</b> en la fila de la IP que quieras (como la ventana DHCP).",
+       "Pulsa <b>Aplicar</b>: crea <font face='Courier'>address=/nombre.dominio/IP</font> en el DNS del router y lo recarga.",
+       "Opcional \u2014 <b>comod\u00edn</b>: pon la <b>IP del router</b> (si usas Caddy) y pulsa <b>Activar comod\u00edn</b>; as\u00ed <font face='Courier'>*.tudominio</font> entero apunta al proxy dentro de casa."])
+Note("El campo \u00abIP del proxy\u00bb se autorrellena con la IP del router. Con Caddy en el router, ese es el destino correcto (no otro equipo de la red). Por SSH: LocalCA dnsadd/dnsdel/dnswildcard/setdomain.")
 
 # ========================= 9 (NUEVO) =========================
 H(9, "Confiar la CA ra\u00edz y los certificados de cliente en tus equipos")
