@@ -11,7 +11,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
                                 PageBreak, Image, HRFlowable, KeepTogether)
 
-VERSION = "v0.3.0"
+VERSION = "v0.4.1"
 FECHA = "Diciembre 2026"
 REPO = "github.com/DIAZGZA/asus_scripts-rmel \u00b7 LocalCa-Letscripts"
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -244,9 +244,10 @@ Tbl(["Esquema","Cu\u00e1ndo","Ejemplo de backend"],
      ["https","El servicio habla HTTPS con un certificado v\u00e1lido.","192.168.1.20:443"],
      ["https (sin verificar)","El servicio habla HTTPS con certificado propio/autofirmado (p. ej. <b>Home Assistant</b> en 8123).","192.168.1.20:8123"]],
     [38*mm, 82*mm, 45*mm], code_col=[2])
-P("Por SSH el equivalente es:")
-Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify   # ha.tudominio -> HA',
+P("Puedes publicar en <b>varios dominios</b>: en el formulario, adem\u00e1s del host, indica el <b>dominio</b> (se autocompleta con los que ya conoces); cada dominio usa su propio certificado. Usa <b>@</b> como host para publicar el <b>dominio ra\u00edz</b> (el propio <font face='Courier'>dominio.com</font>). Si lo dejas en el dominio base, se comporta como siempre. Por SSH el equivalente es:")
+Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify       # ha.tudominio.com',
       'LocalCA caddyadd nas 192.168.1.30:5000 http',
+      'LocalCA caddyadd @ 192.168.1.20:8124 https-noverify tudominio.net   # apex .net',
       'LocalCA caddydel nas'])
 Sub("8.3  Proteger un host con usuario y contrase\u00f1a (Basic Auth)")
 P("El bot\u00f3n <b>Proteger</b> de cada fila a\u00f1ade una <b>contrase\u00f1a</b> a ese host: Caddy pedir\u00e1 usuario y contrase\u00f1a antes de dejar pasar. \u00datil para servicios que <b>no</b> tienen login propio. La contrase\u00f1a se convierte a <b>hash bcrypt</b> y en el router <b>solo se guarda el hash</b>, nunca el texto. <b>Quitar clave</b> la retira. Por SSH:")
@@ -255,6 +256,9 @@ Code(['LocalCA caddyauth nas usuario MiClaveSegura   # protege nas.tudominio',
 Sub("8.4  Acceso desde fuera de casa")
 P("Como Caddy escucha en el <b>:443</b> del router (abierto por <font face='Courier'>caddyinstall</font>), tus hosts son accesibles <b>tambi\u00e9n desde internet</b> con el mismo certificado v\u00e1lido. Aseg\u00farate de proteger con login (propio o Basic Auth) cualquier servicio que expongas.")
 Note("Reenv\u00edo de puertos: si antes publicabas con otro equipo (p. ej. NPM), retira el antiguo reenv\u00edo del :443 para que el :443 externo llegue al router/Caddy.")
+Sub("8.5  Copia de seguridad y restauraci\u00f3n")
+P("La secci\u00f3n <b>Copia de seguridad</b> del panel (botones <b>Crear copia</b> y <b>Restaurar</b>, o <font face='Courier'>LocalCA backup</font> / <font face='Courier'>restore</font>) guarda en un \u00fanico <font face='Courier'>.tar.gz</font> <b>toda</b> la configuraci\u00f3n: la CA (clave privada), los certificados, la cuenta y certificados de Let's Encrypt, las credenciales DNS, las rutas y el Basic Auth de Caddy, el dominio y el DNS local. La copia se guarda en <font face='Courier'>/jffs/addons/LocalCA.d/backups/</font> con permisos <b>600</b>.")
+Note("La copia <b>contiene claves privadas</b>: s\u00e1cala por SCP y gu\u00e1rdala en lugar seguro; nunca la subas a internet. El panel no la descarga por web a prop\u00f3sito.")
 
 # ========================= 9 (NUEVO) =========================
 H(9, "Confiar la CA ra\u00edz y los certificados de cliente en tus equipos")
@@ -276,19 +280,41 @@ B("<b>Windows:</b> doble clic en el .p12 \u2192 asistente de importaci\u00f3n \u
 B("<b>Android / iOS:</b> Ajustes \u2192 instalar certificado \u2192 selecciona el .p12 \u2192 escribe la contrase\u00f1a.")
 B("El navegador/cliente lo ofrecer\u00e1 cuando un servicio pida certificado de cliente (mTLS).")
 
-# ========================= 10 (NUEVO) =========================
+# ========================= 10 =========================
 H(10, "Home Assistant y la app m\u00f3vil")
-P("Publica Home Assistant con un host propio (p. ej. <font face='Courier'>ha.tudominio</font>) a trav\u00e9s de Caddy. Como HA sirve HTTPS en el 8123 con su propio certificado, usa el esquema <b>https (sin verificar)</b>:")
-Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify'])
-P("Con el <b>split-horizon</b> activado, <font face='Courier'>ha.tudominio</font> resuelve a la IP del router dentro de casa y a tu IP p\u00fablica fuera: <b>la misma URL vale dentro y fuera</b>, siempre con candado v\u00e1lido.")
-Sub("Configurar la app de Home Assistant (Compa\u00f1ero)")
-P("En la app m\u00f3vil: <b>Ajustes \u2192 Compa\u00f1ero \u2192 Configuraci\u00f3n del servidor</b>. Ah\u00ed defines:")
-Tbl(["Campo","Qu\u00e9 poner","Para qu\u00e9"],
-    [["URL interna (red interna)","https://ha.tudominio","Cuando el m\u00f3vil est\u00e1 en tu <b>WiFi</b> de casa."],
-     ["URL externa (red externa)","https://ha.tudominio","Cuando est\u00e1s <b>fuera</b> (datos m\u00f3viles)."]],
-    [45*mm, 60*mm, 60*mm])
-P("Con split-horizon puedes poner <b>la misma URL</b> en ambas; si prefieres separar, pon la interna con el host y la externa igual (ambas pasan por Caddy).")
-Note("Opcional: para que HA registre la IP real del cliente (y no la del router), a\u00f1ade en su configuration.yaml 'http: use_x_forwarded_for: true' y 'trusted_proxies' con la IP del router. No es imprescindible para que funcione el acceso.")
+P("Hay tres formas de usar Home Assistant con LocalCA, de la m\u00e1s sencilla a la m\u00e1s segura. Elige la que encaje con tu caso.")
+
+Sub("10.1  Con Caddy y Let's Encrypt (lo m\u00e1s f\u00e1cil, dentro y fuera)")
+P("Publica HA con un host propio a trav\u00e9s de Caddy. Como HA sirve HTTPS con su propio certificado, usa el esquema <b>https (sin verificar)</b>:")
+Code(['LocalCA caddyadd ha 192.168.1.20:8123 https-noverify       # ha.tudominio.com',
+      'LocalCA caddyadd @ 192.168.1.20:8124 https-noverify tudominio.net   # apex .net'])
+P("Con el <b>split-horizon</b> activado, el nombre resuelve a la IP del router dentro de casa y a tu IP p\u00fablica fuera: <b>la misma URL vale dentro y fuera</b>, con candado v\u00e1lido de Let's Encrypt. En la app: <b>Ajustes \u2192 Compa\u00f1ero \u2192 Configuraci\u00f3n del servidor</b>, pon la misma <font face='Courier'>https://ha.tudominio.com</font> como <b>URL interna</b> y <b>externa</b>.")
+Note("Si ves un '400: Bad Request' al entrar por el proxy, a HA le falta confiar en el router: a\u00f1ade en su configuration.yaml 'http: use_x_forwarded_for: true' y 'trusted_proxies' con la IP del router (p. ej. 192.168.1.1). Tras reiniciar HA, entra bien.")
+
+Sub("10.2  Sin HTTPS (solo http, red local)")
+P("Si solo usas HA dentro de casa y no quieres l\u00edos con certificados, acc\u00e9dele directamente por <b>http</b>, sin pasar por Caddy:")
+B("En la app: <b>URL interna</b> = <font face='Courier'>http://192.168.1.20:8123</font> (la IP y el puerto de HA). Deja la <b>URL externa</b> vac\u00eda, o \u00fasala solo cuando est\u00e9s en tu WiFi.")
+B("Si prefieres que un servicio que habla http pase igualmente por Caddy, a\u00f1ade la ruta con esquema <b>http</b> (<font face='Courier'>LocalCA caddyadd ... http</font>): Caddy da HTTPS v\u00e1lido hacia fuera y habla http con el servicio por detr\u00e1s.")
+Note("El tr\u00e1fico http va <b>sin cifrar</b>: \u00fasalo solo en una red de confianza y <b>nunca</b> lo expongas a internet. Para acceso desde fuera usa 10.1 (Caddy + Let's Encrypt) o 10.3 (certificado de cliente).")
+
+Sub("10.3  Con certificado de cliente (mTLS): que solo entren tus dispositivos")
+P("El modo m\u00e1s seguro: HA exige que el dispositivo presente un <b>certificado de cliente</b> firmado por <b>tu</b> CA local; sin \u00e9l no se llega ni a la pantalla de login. Home Assistant lo valida de forma <b>nativa</b> con la opci\u00f3n <font face='Courier'>ssl_peer_certificate</font>.")
+P("<b>Paso 1 \u2014 Crear los certificados en LocalCA.</b> Uno de <b>servidor</b> para HA, uno de <b>cliente</b> (.p12) para el m\u00f3vil, y descarga la <b>CA ra\u00edz</b>:")
+Code(['LocalCA server ha.tudominio.com "ha.tudominio.com,192.168.1.20"   # servidor HA',
+      'LocalCA client movil-DIAZGZA     # cert de cliente (.p12)',
+      'LocalCA p12pass movil-DIAZGZA    # ver su contrase\u00f1a'])
+P("Quedan en <font face='Courier'>/jffs/addons/LocalCA.d/certs/&lt;nombre&gt;/</font> (servidor: <font face='Courier'>&lt;cn&gt;-fullchain.crt</font> y <font face='Courier'>&lt;cn&gt;.key</font>; cliente: <font face='Courier'>&lt;nombre&gt;.p12</font>). La CA ra\u00edz se baja con <b>Descargar CA ra\u00edz</b> del panel (<font face='Courier'>rootCA.crt</font>, la \u201cLocalCA .crt\u201d).")
+P("<b>Paso 2 \u2014 Instalar los certificados en Home Assistant (HAOS).</b> Copia a la carpeta <font face='Courier'>/ssl</font> de HAOS (con el add-on <b>Samba share</b> o <b>Studio Code Server / File editor</b>) el <b>fullchain</b> y la <b>key</b> del servidor y el <b>rootCA.crt</b> (tu CA). Luego, en <font face='Courier'>configuration.yaml</font>:")
+Code(['http:',
+      '  ssl_certificate: /ssl/ha.tudominio.com-fullchain.crt',
+      '  ssl_key: /ssl/ha.tudominio.com.key',
+      '  ssl_peer_certificate: /ssl/rootCA.crt   # EXIGE certificado de cliente de tu CA'])
+P("Reinicia Home Assistant. Desde ahora sirve HTTPS con tu certificado y <b>solo</b> deja pasar a quien presente un certificado de cliente firmado por tu CA.")
+P("<b>Paso 3 \u2014 Instalar el certificado de cliente en el m\u00f3vil.</b> Pasa el <font face='Courier'>.p12</font> y el <font face='Courier'>rootCA.crt</font> al tel\u00e9fono (AirDrop, correo o cable):")
+B("<b>iPhone/iPad:</b> abre el <b>rootCA.crt</b> \u2192 Ajustes \u2192 <b>Perfil descargado \u2192 Instalar</b>, y en <b>General \u2192 Informaci\u00f3n \u2192 Ajustes de confianza de certificados</b> act\u00edvalo. Abre luego el <b>.p12</b> \u2192 <b>Instalar</b> y escribe su contrase\u00f1a. La app de HA ofrecer\u00e1 ese certificado de cliente autom\u00e1ticamente al conectar.")
+B("<b>Android:</b> Ajustes \u2192 Seguridad \u2192 <b>Cifrado y credenciales \u2192 Instalar certificado</b>: instala el <b>certificado de CA</b> (rootCA.crt) y, por separado, el <b>certificado de usuario / VPN y apps</b> (el .p12, pide su contrase\u00f1a). Al a\u00f1adir el servidor en la app Compa\u00f1ero, elige ese certificado de cliente si te lo pide.")
+B("En la app, la direcci\u00f3n del servidor es <font face='Courier'>https://ha.tudominio.com</font> (o <font face='Courier'>https://192.168.1.20:8123</font>): la que sirve HA con mTLS.")
+Note("Con mTLS nativo de HA se entra <b>directamente a HA</b> (su :8123), no a trav\u00e9s de Caddy: si Caddy termina el TLS, HA no ver\u00eda el certificado del m\u00f3vil. Usa este modo para blindar HA; usa 10.1 para el acceso p\u00fablico c\u00f3modo. No mezcles ambos en la misma entrada.")
 
 # ========================= 11 =========================
 H(11, "Seguridad")
@@ -329,10 +355,11 @@ Tbl(["Comando","Qu\u00e9 hace"],
      ["LocalCA proxybackend caddy|npm|none","Elegir el backend de proxy"],
      ["LocalCA deploy &lt;dominio&gt;","Desplegar un certificado al proxy"],
      ["LocalCA caddyinstall","Instalar Caddy (binario + init + firewall :443)"],
-     ["LocalCA caddyadd &lt;host&gt; &lt;ip:puerto&gt; [http|https|https-noverify]","A\u00f1adir/editar una ruta del proxy"],
-     ["LocalCA caddydel &lt;host&gt;","Quitar una ruta del proxy"],
-     ["LocalCA caddyauth &lt;host&gt; &lt;user&gt; &lt;pass&gt;","Proteger un host con usuario/contrase\u00f1a"],
-     ["LocalCA caddyauthoff &lt;host&gt;","Quitar la protecci\u00f3n de un host"],
+     ["LocalCA caddyadd &lt;host|@&gt; &lt;ip:puerto&gt; [esquema] [dominio]","A\u00f1adir/editar ruta (@ = apex; dominio opcional, multi-dominio)"],
+     ["LocalCA caddydel &lt;host&gt; [dominio]","Quitar una ruta del proxy"],
+     ["LocalCA caddyauth &lt;host&gt; &lt;user&gt; &lt;pass&gt; [dominio]","Proteger un host con usuario/contrase\u00f1a"],
+     ["LocalCA caddyauthoff &lt;host&gt; [dominio]","Quitar la protecci\u00f3n de un host"],
+     ["LocalCA backup / restore &lt;fichero&gt;","Crear / restaurar copia de seguridad completa"],
      ["LocalCA dnsadd/dnsdel/dnswildcard/setdomain","Gestionar el DNS local (split-horizon)"]],
     [92*mm, 73*mm], code_col=[0])
 Sp(4)
