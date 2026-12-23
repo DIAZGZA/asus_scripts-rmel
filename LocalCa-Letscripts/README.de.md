@@ -72,7 +72,7 @@ Per SSH auf dem Router:
 
 ```sh
 LocalCA acmedns dns_dynu DEINE_CLIENT_ID DEIN_SECRET
-LocalCA acmeissue diazgza.click '*.diazgza.click'
+LocalCA acmeissue example.com '*.example.com'
 ```
 
 ## 🔒 Sicherheit

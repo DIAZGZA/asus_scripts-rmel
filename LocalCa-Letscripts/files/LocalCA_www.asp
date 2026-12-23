@@ -42,6 +42,8 @@
 .lc-note{background:#3a474c;border-left:3px solid #ffd21f;border-radius:5px;padding:8px 10px;font:11px Arial;color:#dce6f5;margin-bottom:12px}
 .lc-note code{font-family:Consolas,monospace;color:#ffe58a}
 .lc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.lc-in{background:#2F3A3E;border:1px solid #1F2D35;color:#fff;border-radius:5px;padding:4px 7px;font:12px Consolas,monospace;width:94%}
+.lc-off{display:inline-block;padding:1px 6px;border-radius:9px;font:bolder 9px Arial;color:#fff;background:#9aa5ab;margin-left:5px}
 </style>
 <script language="JavaScript" type="text/javascript" src="/js/jquery.js"></script>
 <script language="JavaScript" type="text/javascript" src="/js/httpApi.js"></script>
@@ -108,6 +110,49 @@ function lc_render(){
 	$j("#lc_certs").html(rows);
 	$j("#lc_model").html(lc_esc(localca.model||''));
 	$j("#lc_time").html(lc_esc(localca.time||''));
+	lc_renderDns();
+}
+
+// --- DNS local (split-horizon): tabla tipo DHCP de dispositivos en linea ---
+function lc_dnsRow(host,ip,mapped,idx,offline){
+	var dom=(localca&&localca.domain)?localca.domain:'example.com';
+	return '<tr><td><input class="lc-in" id="lc_h_'+idx+'" value="'+lc_esc(host)+'"></td>'
+		+'<td style="color:#9fb3c8;font:12px Consolas,monospace">.'+lc_esc(dom)+'</td>'
+		+'<td><b>'+lc_esc(ip)+'</b>'+(offline?'<span class="lc-off">offline</span>':'')+'</td>'
+		+'<td><button type="button" class="lc-btn p" onclick="lc_dnsadd(\''+idx+'\',\''+lc_esc(ip)+'\');">Aplicar</button>'
+		+(mapped?' <button type="button" class="lc-btn d" onclick="lc_dnsdel(\''+idx+'\');">Quitar</button> <span class="lc-ok">&#10003;</span>':'')
+		+'</td></tr>';
+}
+function lc_renderDns(){
+	if(!localca) return;
+	var dom=localca.domain||'example.com';
+	$j("#lc_dom1").text('.'+dom); $j("#lc_dom2").text(dom);
+	var map={}; (localca.dnsmap||[]).forEach(function(m){ map[m.host]=m.ip; });
+	var ip2host={}; for(var k in map){ ip2host[map[k]]=k; }
+	var rows='', shown={};
+	(localca.clients||[]).forEach(function(c,i){
+		var mh=ip2host[c.ip]||'';
+		var val=mh||c.host||'';
+		if(mh) shown[mh]=1;
+		rows+=lc_dnsRow(val,c.ip,!!mh,''+i,false);
+	});
+	(localca.dnsmap||[]).forEach(function(m,j){
+		if(shown[m.host]) return;
+		rows+=lc_dnsRow(m.host,m.ip,true,'m'+j,true);
+	});
+	if(!rows) rows='<tr><td colspan="4" style="text-align:center;color:#9fb3c8">No hay dispositivos en linea.</td></tr>';
+	$j("#lc_dnsbody").html(rows);
+}
+function lc_dnsadd(idx,ip){
+	var el=document.getElementById('lc_h_'+idx); if(!el) return;
+	var h=(el.value||'').trim(); if(!h){ alert('Escribe un hostname.'); return; }
+	lc_action("dnsadd|"+h+"|"+ip, 8);
+}
+function lc_dnsdel(idx){
+	var el=document.getElementById('lc_h_'+idx); if(!el) return;
+	var h=(el.value||'').trim(); if(!h) return;
+	if(!confirm("Quitar "+h+" del DNS local?")) return;
+	lc_action("dnsdel|"+h+"|", 8);
 }
 
 function lc_fetch(){
@@ -132,8 +177,8 @@ function lc_cainit(){
 	lc_action("cainit|"+n+"|", 10);
 }
 function lc_issueServer(){
-	var cn=prompt("Nombre (CN) del servidor, p.ej. ha.diazgza.click:",""); if(!cn) return;
-	var san=prompt("SAN adicionales separados por coma (comodin/IP), opcional:\np.ej. *.diazgza.click,192.168.50.254",""); if(san===null) san="";
+	var cn=prompt("Nombre (CN) del servidor, p.ej. ha.example.com:",""); if(!cn) return;
+	var san=prompt("SAN adicionales separados por coma (comodin/IP), opcional:\np.ej. *.example.com,192.168.50.254",""); if(san===null) san="";
 	lc_action("server|"+cn+"|"+san, 10);
 }
 function lc_issueClient(){
@@ -146,8 +191,8 @@ function lc_issueLE(){
 		alert("Primero configura las credenciales DNS por SSH:\n  LocalCA acmedns dns_dynu <ClientId> <Secret>");
 		return;
 	}
-	var dom=prompt("Dominio principal, p.ej. diazgza.click:",""); if(!dom) return;
-	var extra=prompt("Dominios adicionales (comodin), opcional:\np.ej. *.diazgza.click",""); if(extra===null) extra="";
+	var dom=prompt("Dominio principal, p.ej. example.com:",""); if(!dom) return;
+	var extra=prompt("Dominios adicionales (comodin), opcional:\np.ej. *.example.com",""); if(extra===null) extra="";
 	if(!confirm("Emitir certificado Let's Encrypt para "+dom+" "+extra+"?\nPuede tardar 1-2 min por la propagacion DNS.")) return;
 	lc_action("leissue|"+dom+"|"+extra, 120, 125000);
 }
@@ -291,6 +336,18 @@ function initial(){
 	<table class="lc-tbl">
 		<thead><tr><th>Nombre (CN)</th><th style="width:90px">Tipo</th><th style="width:170px">Caduca</th><th style="width:90px">Estado</th><th style="width:180px">Acciones</th></tr></thead>
 		<tbody id="lc_certs"></tbody>
+	</table>
+</div>
+
+<div class="lc-sec">
+	<h2>DNS local (split-horizon) &mdash; <span id="lc_dom2" style="font:12px Consolas,monospace;color:#2ee0b0"></span></h2>
+	<div style="font:11px Arial;color:#cfe0ff;margin-bottom:8px">
+		Dispositivos en linea (como la ventana DHCP). Edita el <b>hostname</b> y pulsa <b>Aplicar</b> para que ese nombre resuelva a la IP de la LAN dentro de casa:
+		crea <code style="font-family:Consolas,monospace;color:#ffe58a">address=/host<span id="lc_dom1"></span>/IP</code>. Asi el comodin Let's Encrypt vale tambien en tu red.
+	</div>
+	<table class="lc-tbl">
+		<thead><tr><th>Hostname (editable)</th><th style="width:150px">Dominio</th><th style="width:130px">IP</th><th style="width:190px">Accion</th></tr></thead>
+		<tbody id="lc_dnsbody"></tbody>
 	</table>
 </div>
 

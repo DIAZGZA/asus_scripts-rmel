@@ -72,7 +72,7 @@ Then open the **LocalCA** tab in the router's web UI.
 
 ```sh
 LocalCA acmedns dns_dynu YOUR_CLIENT_ID YOUR_SECRET
-LocalCA acmeissue diazgza.click '*.diazgza.click'
+LocalCA acmeissue example.com '*.example.com'
 ```
 
 ## 🔒 Security

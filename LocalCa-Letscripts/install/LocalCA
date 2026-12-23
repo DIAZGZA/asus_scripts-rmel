@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.1.0"
+readonly SCRIPT_VERSION="v0.2.0"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -27,6 +27,8 @@ readonly PROXY_CONF="$SCRIPT_DIR/proxy.conf"
 readonly SCRIPT_WEBPAGE_DIR="$(readlink /www/user)"
 readonly SCRIPT_WEB_DIR="$SCRIPT_WEBPAGE_DIR/$SCRIPT_NAME"
 readonly WEBDATA_FILE="$SCRIPT_DIR/localca_data.js"
+readonly DNSADD_FILE="/jffs/configs/dnsmasq.conf.add"
+readonly DOMAIN_FILE="$SCRIPT_DIR/domain"
 # CA ACME: letsencrypt | letsencrypt_test (staging) | zerossl
 ACME_CA_SERVER="letsencrypt"
 # duraciones (dias)
@@ -285,7 +287,7 @@ Acme_SetDNS(){
 }
 
 # Emite/renueva un certificado Let's Encrypt por DNS-01.
-# $1=dominio principal  $2..=dominios adicionales (p.ej. '*.diazgza.click')
+# $1=dominio principal  $2..=dominios adicionales (p.ej. '*.example.com')
 Acme_Issue(){
 	[ ! -f "$ACME" ] && { Print_Output true "$ERR" "acme.sh no instalado. Ejecuta: $SCRIPT_NAME acmeinstall"; return 1; }
 	[ ! -f "$ACME_CONF" ] && { Print_Output true "$ERR" "Sin credenciales DNS. Ejecuta: $SCRIPT_NAME acmedns dns_dynu <ClientId> <Secret>"; return 1; }
@@ -391,6 +393,71 @@ Deploy_Cert(){
 }
 
 #############################################
+##        DNS LOCAL (split-horizon)        ##
+#############################################
+
+# Dominio base: por defecto el del DDNS del router (p.ej. example.com)
+Base_Domain(){
+	if [ -f "$DOMAIN_FILE" ]; then cat "$DOMAIN_FILE"; else
+		d="$(nvram get ddns_hostname_x 2>/dev/null)"; echo "${d:-example.com}"; fi
+}
+Set_Domain(){ Create_Dirs; echo "$1" | tr -cd 'a-zA-Z0-9.-' > "$DOMAIN_FILE"; Print_Output true "$PASS" "Dominio base = $(Base_Domain)"; }
+
+Valid_Host(){ echo "$1" | grep -qE '^[a-zA-Z0-9][a-zA-Z0-9-]*$'; }
+Valid_IP(){ echo "$1" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
+
+# Alta/actualizacion de una entrada split-DNS:  address=/<host>.<dominio>/<ip>
+Dns_Add(){
+	host="$(echo "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-')"
+	ip="$2"; dom="$(Base_Domain)"
+	Valid_Host "$host" || { Print_Output true "$ERR" "Hostname invalido: $1"; return 1; }
+	Valid_IP "$ip" || { Print_Output true "$ERR" "IP invalida: $ip"; return 1; }
+	[ -d /jffs/configs ] || mkdir -p /jffs/configs
+	[ -f "$DNSADD_FILE" ] || : > "$DNSADD_FILE"
+	domesc="$(echo "$dom" | sed 's/\./\\./g')"
+	grep -v "^address=/$host\\.$domesc/" "$DNSADD_FILE" > "$DNSADD_FILE.tmp" 2>/dev/null
+	echo "address=/$host.$dom/$ip" >> "$DNSADD_FILE.tmp"
+	mv -f "$DNSADD_FILE.tmp" "$DNSADD_FILE"
+	service restart_dnsmasq >/dev/null 2>&1
+	Print_Output true "$PASS" "DNS local: $host.$dom -> $ip"
+}
+Dns_Del(){
+	host="$(echo "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-')"; dom="$(Base_Domain)"
+	[ -f "$DNSADD_FILE" ] || return 0
+	domesc="$(echo "$dom" | sed 's/\./\\./g')"
+	grep -v "^address=/$host\\.$domesc/" "$DNSADD_FILE" > "$DNSADD_FILE.tmp" 2>/dev/null
+	mv -f "$DNSADD_FILE.tmp" "$DNSADD_FILE"
+	service restart_dnsmasq >/dev/null 2>&1
+	Print_Output true "$PASS" "DNS local: eliminado $host.$dom"
+}
+
+# JSON de dispositivos en linea (ARP flag 0x2 en bridges LAN) con su hostname del lease
+Clients_Json(){
+	LEASES="/var/lib/misc/dnsmasq.leases"
+	[ -f "$LEASES" ] || LEASES="/tmp/dnsmasq.leases"
+	FIRST=1
+	awk 'NR>1 && $3=="0x2" && $6 ~ /^br/ {print $1" "$4}' /proc/net/arp 2>/dev/null | sort -t. -k4 -n | while read ip mac; do
+		host="$(awk -v m="$mac" 'tolower($2)==tolower(m){print $4; exit}' "$LEASES" 2>/dev/null)"
+		[ -z "$host" ] || [ "$host" = "*" ] && host=""
+		[ "$FIRST" = 0 ] && printf ','
+		FIRST=0
+		printf '{"ip":"%s","mac":"%s","host":"%s"}' "$ip" "$mac" "$(Json_Escape "$host")"
+	done
+}
+# JSON de las entradas split-DNS actuales del dominio base
+Dnsmap_Json(){
+	dom="$(Base_Domain)"; domesc="$(echo "$dom" | sed 's/\./\\./g')"
+	[ -f "$DNSADD_FILE" ] || return 0
+	FIRST=1
+	grep -oE "^address=/[a-z0-9-]+\\.$domesc/[0-9.]+" "$DNSADD_FILE" 2>/dev/null | while IFS='/' read -r _ fqdn ip; do
+		h="${fqdn%%.$dom}"
+		[ "$FIRST" = 0 ] && printf ','
+		FIRST=0
+		printf '{"host":"%s","ip":"%s"}' "$h" "$ip"
+	done
+}
+
+#############################################
 ##        DATOS WEB + MONTAJE PANEL        ##
 #############################################
 
@@ -419,6 +486,9 @@ Write_WebData(){
 		printf '"ca":{"exists":%s,"name":"%s","expiry":"%s"},\n' "$CA_EXISTS" "$(Json_Escape "$CA_NAME")" "$(Json_Escape "$CA_EXP")"
 		printf '"acme":{"installed":%s,"version":"%s","dns":"%s","dnsok":%s},\n' "$ACME_INST" "$ACME_VER" "$(Json_Escape "$DNS_PROV")" "$DNS_OK"
 		printf '"proxy":{"backend":"%s","dir":"%s"},\n' "$(Json_Escape "$PROXY_B")" "$(Json_Escape "$PROXY_D")"
+		printf '"domain":"%s",\n' "$(Json_Escape "$(Base_Domain)")"
+		printf '"clients":['; Clients_Json; echo '],'
+		printf '"dnsmap":['; Dnsmap_Json; echo '],'
 		echo '"certs":['
 		FIRST=1
 		for crt in "$CERTS_DIR"/*/*.crt; do
@@ -554,6 +624,9 @@ Handle_Action(){
 		leissue) Acme_Issue "$A1" "$A2" ;;
 		deploy)  Deploy_Cert "$A1" ;;
 		proxy)   Proxy_SetBackend "$A1" ;;
+		dnsadd)  Dns_Add "$A1" "$A2" ;;
+		dnsdel)  Dns_Del "$A1" ;;
+		setdomain) Set_Domain "$A1" ;;
 	esac
 	Create_Symlinks
 	Write_WebData
@@ -654,6 +727,10 @@ case "$1" in
 	proxybackend) Proxy_SetBackend "$2" "$3" "$4" ;;
 	deploy)      Deploy_Cert "$2" ;;
 	p12pass)     cat "$CERTS_DIR/$2/password.txt" 2>/dev/null || echo "(sin contrasena guardada para $2)" ;;
+	dnsadd)      Dns_Add "$2" "$3" ;;
+	dnsdel)      Dns_Del "$2" ;;
+	setdomain)   Set_Domain "$2" ;;
+	clients)     Clients_Json; echo ;;
 	install)     Install ;;
 	uninstall)   Uninstall ;;
 	update)      Update ;;
@@ -679,5 +756,6 @@ case "$1" in
 		echo "CA local:  $0 {cainit [nombre]|server <cn> [sans]|client <cn> [pass]|revoke <cn>|crl|list|rootcrt|p12pass <cn>}"
 		echo "Let's Enc: $0 {acmeinstall|acmedns dns_dynu <ClientId> <Secret>|acmeissue <dominio> [extra...]|acmerenew|acmelist}"
 		echo "Proxy:     $0 {proxybackend caddy|npm|none [dir] [reload]|deploy <dominio>}"
+		echo "DNS local: $0 {dnsadd <host> <ip>|dnsdel <host>|setdomain <dominio>|clients}"
 	;;
 esac

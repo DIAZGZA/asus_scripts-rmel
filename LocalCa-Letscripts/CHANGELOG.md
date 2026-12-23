@@ -4,6 +4,22 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.2.0] - 2026-12-23
+
+### Añadido
+- **Gestor de DNS local (split-horizon)** en el panel: tabla tipo "ventana DHCP" con los **dispositivos en línea** (hostname editable a la izquierda, IP a la derecha) y un botón **Aplicar** por fila que crea `address=/<host>.<dominio>/<ip>` en `dnsmasq.conf.add` y recarga dnsmasq. Botón **Quitar** para las entradas ya mapeadas.
+  - Así el **comodín Let's Encrypt** vale también dentro de la LAN (confianza automática, sin instalar la CA raíz).
+  - Comandos: `dnsadd <host> <ip>`, `dnsdel <host>`, `setdomain <dominio>`, `clients`.
+  - El dominio base se toma por defecto del **DDNS del router** (`ddns_hostname_x`).
+- Nuevos campos en los datos del panel: `domain`, `clients`, `dnsmap`.
+
+### Seguridad
+- El hostname y la IP se **sanean** antes de escribir en `dnsmasq.conf.add` (hostname `[a-z0-9-]`, IP numérica), y el alta/baja **preserva** el resto del fichero (entradas existentes y de otros add-ons).
+
+### Documentación
+- Manual PDF con imágenes (instalación, opciones, convivencia CA local/Let's Encrypt, DNS-01, panel) y apartado de ayuda.
+- Ejemplos de dominio genéricos (`example.com`) en toda la documentación pública.
+
 ## [v0.1.0] - 2026-12-23
 
 Primera versión.
