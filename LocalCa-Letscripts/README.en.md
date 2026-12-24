@@ -34,6 +34,9 @@ With automatic deployment to a **proxy** (Caddy / Nginx Proxy Manager) and a **w
 - **Selectable proxy backend**: `caddy`, `npm` or `none`.
 - **Web panel** (*LocalCA* tab): status, issue, revoke, deploy, download the root CA.
 
+> [!IMPORTANT]
+> **Use port `:8443` to apply changes.** The panel is part of the router's admin UI. Open it **directly on the router's `:8443`** (`https://ROUTER-IP:8443`) on the LAN or over VPN. Through a reverse proxy on `:443` you can only **read**: clicking *Apply* makes the firmware drop your session (ASUS anti-CSRF protection, not a bug). For security, do not expose the router admin UI to the internet.
+
 ## 📋 Requirements
 
 - ASUS router with **ASUSWRT-Merlin** (SDN / WiFi7 firmware supported).

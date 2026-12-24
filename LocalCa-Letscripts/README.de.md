@@ -34,6 +34,9 @@ Mit automatischer Bereitstellung an einen **Proxy** (Caddy / Nginx Proxy Manager
 - **Wählbares Proxy-Backend**: `caddy`, `npm` oder `none`.
 - **Web-Panel** (Reiter *LocalCA*): Status, ausstellen, sperren, bereitstellen, Root-CA herunterladen.
 
+> [!IMPORTANT]
+> **Zum Anwenden von Änderungen Port `:8443` verwenden.** Das Panel ist Teil der Router-Administration. Öffne es **direkt über `:8443`** des Routers (`https://ROUTER-IP:8443`) im LAN oder per VPN. Über einen Reverse-Proxy auf `:443` kannst du nur **lesen**: Beim Klick auf *Übernehmen* beendet die Firmware die Sitzung (ASUS-Anti-CSRF-Schutz, kein Fehler). Aus Sicherheitsgründen die Router-Administration nicht im Internet veröffentlichen.
+
 ## 📋 Voraussetzungen
 
 - ASUS-Router mit **ASUSWRT-Merlin** (SDN-/WiFi7-Firmware unterstützt).

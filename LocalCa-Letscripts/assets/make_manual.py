@@ -11,7 +11,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
                                 PageBreak, Image, HRFlowable, KeepTogether)
 
-VERSION = "v0.4.3"
+VERSION = "v0.4.4"
 FECHA = "Diciembre 2026"
 REPO = "github.com/DIAZGZA/asus_scripts-rmel \u00b7 LocalCa-Letscripts"
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -311,6 +311,7 @@ Code(['LocalCA caddyauth nas usuario MiClaveSegura   # protege nas.tudominio',
 Sub("8.4  Acceso desde fuera de casa")
 P("Como Caddy escucha en el <b>:443</b> del router (abierto por <font face='Courier'>caddyinstall</font>), tus hosts son accesibles <b>tambi\u00e9n desde internet</b> con el mismo certificado v\u00e1lido. Aseg\u00farate de proteger con login (propio o Basic Auth) cualquier servicio que expongas.")
 Note("Reenv\u00edo de puertos: si antes publicabas con otro equipo (p. ej. NPM), retira el antiguo reenv\u00edo del :443 para que el :443 externo llegue al router/Caddy.")
+Note("<b>Importante \u2014 para APLICAR cambios usa el :8443.</b> El panel de LocalCA forma parte del administrador del router. Si entras al admin <b>a trav\u00e9s del proxy (443)</b> podr\u00e1s <b>leer</b>, pero al pulsar <b>Aplicar</b> el router <b>cerrar\u00e1 la sesi\u00f3n</b> y te llevar\u00e1 al login (es la protecci\u00f3n anti-CSRF del firmware ASUS, no un fallo). Para aplicar cambios entra <b>directo por el :8443</b> del router (<font face='Courier'>https://IP-DEL-ROUTER:8443</font>) en la red local o por VPN. Por seguridad, lo recomendable es <b>no publicar</b> el administrador del router en internet.")
 Sub("8.5  Copia de seguridad y restauraci\u00f3n")
 P("La secci\u00f3n <b>Copia de seguridad</b> del panel (botones <b>Crear copia</b> y <b>Restaurar</b>, o <font face='Courier'>LocalCA backup</font> / <font face='Courier'>restore</font>) guarda en un \u00fanico <font face='Courier'>.tar.gz</font> <b>toda</b> la configuraci\u00f3n: la CA (clave privada), los certificados, la cuenta y certificados de Let's Encrypt, las credenciales DNS, las rutas y el Basic Auth de Caddy, el dominio y el DNS local. La copia se guarda en <font face='Courier'>/jffs/addons/LocalCA.d/backups/</font> con permisos <b>600</b>.")
 Fig("06_backup.png", "Secci\u00f3n de copia de seguridad: crear una copia y restaurar una anterior.")

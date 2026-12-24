@@ -34,6 +34,9 @@ Avec déploiement automatique vers un **proxy** (Caddy / Nginx Proxy Manager) et
 - **Backend de proxy au choix** : `caddy`, `npm` ou `none`.
 - **Panneau web** (onglet *LocalCA*) : état, émettre, révoquer, déployer, télécharger la CA racine.
 
+> [!IMPORTANT]
+> **Utilisez le port `:8443` pour appliquer les changements.** Le panneau fait partie de l'administration du routeur. Ouvrez-le **directement sur le `:8443`** du routeur (`https://IP-DU-ROUTEUR:8443`) sur le LAN ou via VPN. À travers un proxy inverse sur le `:443`, vous ne pourrez que **lire** : en cliquant sur *Appliquer*, le firmware ferme la session (protection anti-CSRF d'ASUS, pas un bug). Par sécurité, ne publiez pas l'administration du routeur sur internet.
+
 ## 📋 Prérequis
 
 - Routeur ASUS avec **ASUSWRT-Merlin** (firmware SDN / WiFi7 compatible).
