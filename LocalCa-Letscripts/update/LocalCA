@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.4.3"
+readonly SCRIPT_VERSION="v0.4.4"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -986,10 +986,9 @@ Mount_WebUI(){
 	Print_Output true "$PASS" "Pestana WebUI montada como $MyPage"
 }
 
-# Ejecuta la accion pedida desde el panel (via nvram LocalCA_action, SIN secretos).
-Handle_Action(){
-	ACT="$(nvram get LocalCA_action 2>/dev/null)"
-	nvram set LocalCA_action="" 2>/dev/null
+# Ejecuta un payload "cmd|a1|a2|a3|a4" pedido desde el panel (SIN secretos a log).
+Run_Action(){
+	ACT="$1"
 	[ -z "$ACT" ] && return 0
 	V="$(echo "$ACT" | cut -d'|' -f1)"
 	A1="$(echo "$ACT" | cut -d'|' -f2)"
@@ -1019,6 +1018,19 @@ Handle_Action(){
 	esac
 	Create_Symlinks
 	Write_WebData
+}
+# Compat con firmware antiguo: accion recibida via nvram LocalCA_action.
+Handle_Action(){
+	A="$(nvram get LocalCA_action 2>/dev/null)"
+	nvram set LocalCA_action="" 2>/dev/null
+	Run_Action "$A"
+}
+# Firmware 3006.x descarta las variables nvram propias en el apply pero SI
+# ejecuta el action_script; el panel codifica el payload en hex dentro del
+# nombre del servicio (start_LocalCAx<hex>). Aqui lo decodificamos.
+Handle_Hex(){
+	[ -z "$1" ] && return 0
+	Run_Action "$(printf "$(echo "$1" | sed 's/../\\x&/g')")"
 }
 
 #############################################
@@ -1145,6 +1157,7 @@ case "$1" in
 				"${SCRIPT_NAME}checkupdate") Check_Update ;;
 				"${SCRIPT_NAME}doupdate")    Update ;;
 				"${SCRIPT_NAME}action")      Handle_Action ;;
+				"${SCRIPT_NAME}x"*)          Handle_Hex "${3#${SCRIPT_NAME}x}" ;;
 				"$SCRIPT_NAME")              Mount_WebUI ;;
 			esac
 		fi

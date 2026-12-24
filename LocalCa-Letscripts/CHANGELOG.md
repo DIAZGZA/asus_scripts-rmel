@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.4.4] - 2026-12-24
+
+### Corregido
+- **Las acciones del panel no llegaban al router en firmware 3006.x**: el nuevo `httpd` de ASUS descarta las variables nvram propias (`LocalCA_action`) en el *apply*, aunque sí ejecuta el `action_script`. Resultado: el botón **Aplicar** disparaba el servicio pero la orden llegaba vacía (ej. no se guardaba el *hostname* del DNS local). Ahora el panel **codifica la orden en hexadecimal dentro del nombre del servicio** (`start_LocalCAx<hex>`, misma técnica que usa scMerlin en 3006.x) y el script la decodifica. Compatible hacia atrás (se mantiene la vía por nvram para firmware antiguo). Límite técnico: ~56 bytes por acción (cubre DNS, certificados y casi todas las rutas; para contraseñas Basic Auth muy largas, usar SSH).
+
 ## [v0.4.3] - 2026-12-24
 
 ### Añadido

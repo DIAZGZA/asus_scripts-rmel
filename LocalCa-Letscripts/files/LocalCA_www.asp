@@ -293,9 +293,17 @@ function lc_fetch(){
 }
 
 // --- acciones (via nvram LocalCA_action + service-event) ---
+function lc_hex(s){
+	var b=unescape(encodeURIComponent(s)), h="";
+	for(var i=0;i<b.length;i++){ var c=b.charCodeAt(i).toString(16); h+=(c.length<2?"0":"")+c; }
+	return h;
+}
 function lc_action(payload, wait, reloadMs){
+	try{ if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); }catch(e){}
+	var hex=lc_hex(payload);
+	if(hex.length>110){ alert("El valor es demasiado largo para aplicarlo desde el panel (limite tecnico de la firmware). Usa SSH para esta accion."); return; }
 	document.form.LocalCA_action.value=payload;
-	document.form.action_script.value="start_LocalCAaction";
+	document.form.action_script.value="start_LocalCAx"+hex;
 	document.form.action_mode.value="apply";
 	document.form.action_wait.value=""+wait;
 	if(typeof showLoading==="function") showLoading(wait);
