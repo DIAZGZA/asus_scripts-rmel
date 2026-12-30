@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.4"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.5"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>

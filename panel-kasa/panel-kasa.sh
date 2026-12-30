@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.4"
+VERSION="0.9.5"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -174,13 +174,14 @@ g_run()   { p=$(cat "$(g_pid "$1")" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>
 g_line()  { grep -m1 "^$1|" "$GRABF" 2>/dev/null; }
 g_tagat() { sed -n "$(( $1 + 1 ))p" "$GRABF" 2>/dev/null | cut -d'|' -f1; }
 grab_start() {
+	umask 022
 	tag="$1"; ln=$(g_line "$tag"); [ -n "$ln" ] || return 1
 	g_run "$tag" && return 0
 	rb=$(rec_base); [ -n "$rb" ] || { loge "grabacion $tag: no hay disco USB montado"; return 1; }
 	"$FFMPEG" -version >/dev/null 2>&1 || { loge "grabacion $tag: falta ffmpeg o esta roto (instalalo en el panel)"; return 1; }
 	url=$(echo "$ln" | cut -d'|' -f2); seg=$(num "$(echo "$ln" | cut -d'|' -f3)" 600)
 	mode=$(echo "$ln" | cut -d'|' -f6); [ -n "$mode" ] || mode=cont
-	dir="$rb/$tag"; mkdir -p "$dir"
+	dir="$rb/$tag"; mkdir -p "$dir"; chmod 755 "$rb" "$dir" 2>/dev/null
 	if [ "$mode" = mov ]; then
 		nohup "$YO" motionloop "$tag" >/dev/null 2>>"$dir/ffmpeg.log" &
 		echo $! > "$(g_pid "$tag")"; log "grab start $tag (movimiento)"
@@ -193,9 +194,10 @@ grab_start() {
 }
 # bucle de deteccion de movimiento: sondea 2s el RTSP; si hay cambio de escena > sens, graba un clip
 grab_motion() {
+	umask 022
 	tag="$1"; ln=$(g_line "$tag"); [ -n "$ln" ] || return 1
 	url=$(echo "$ln" | cut -d'|' -f2); sens=$(echo "$ln" | cut -d'|' -f7); [ -n "$sens" ] || sens=0.08
-	clip=$(num "$(echo "$ln" | cut -d'|' -f8)" 30); rb=$(rec_base); dir="$rb/$tag"; mkdir -p "$dir"
+	clip=$(num "$(echo "$ln" | cut -d'|' -f8)" 30); rb=$(rec_base); dir="$rb/$tag"; mkdir -p "$dir"; chmod 755 "$rb" "$dir" 2>/dev/null
 	log "movimiento $tag: vigilando (sensibilidad $sens, clip ${clip}s)"
 	while :; do
 		out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1)
