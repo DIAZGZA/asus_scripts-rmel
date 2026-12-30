@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.8"
+VERSION="0.10.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -197,12 +197,24 @@ grab_motion() {
 	umask 022
 	tag="$1"; ln=$(g_line "$tag"); [ -n "$ln" ] || return 1
 	url=$(echo "$ln" | cut -d'|' -f2); sens=$(echo "$ln" | cut -d'|' -f7); [ -n "$sens" ] || sens=0.08
-	clip=$(num "$(echo "$ln" | cut -d'|' -f8)" 30); rb=$(rec_base); dir="$rb/$tag"; mkdir -p "$dir"; chmod 755 "$rb" "$dir" 2>/dev/null
-	log "movimiento $tag: vigilando (sensibilidad $sens, clip ${clip}s)"
+	clip=$(num "$(echo "$ln" | cut -d'|' -f8)" 30)
+	aud=$(echo "$ln" | cut -d'|' -f9); asens=$(echo "$ln" | cut -d'|' -f10); [ -n "$asens" ] || asens=-32
+	rb=$(rec_base); dir="$rb/$tag"; mkdir -p "$dir"; chmod 755 "$rb" "$dir" 2>/dev/null
+	if [ "$aud" = 1 ]; then log "movimiento $tag: vigilando (video $sens + sonido ${asens}dB, clip ${clip}s)"
+	else log "movimiento $tag: vigilando (sensibilidad $sens, clip ${clip}s)"; fi
 	while :; do
-		out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1)
-		if echo "$out" | grep -q "lavfi.scene_score"; then
-			ts=$(date +%Y%m%d_%H%M%S); log "movimiento en $tag: grabo ${clip}s"
+		if [ "$aud" = 1 ]; then
+			out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -vf "select='gt(scene,$sens)',metadata=print" -af "astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level" -map 0:v? -map 0:a? -f null - 2>&1)
+		else
+			out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1)
+		fi
+		trig=""; echo "$out" | grep -q "lavfi.scene_score" && trig=movimiento
+		if [ -z "$trig" ] && [ "$aud" = 1 ]; then
+			mx=$(echo "$out" | sed -n 's/.*RMS_level=\(-*[0-9.]*\).*/\1/p' | sort -n 2>/dev/null | tail -1)
+			[ -n "$mx" ] && awk "BEGIN{exit !($mx > $asens)}" 2>/dev/null && trig=sonido
+		fi
+		if [ -n "$trig" ]; then
+			ts=$(date +%Y%m%d_%H%M%S); log "$trig en $tag: grabo ${clip}s"
 			"$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" -t "$clip" -c:v copy -c:a aac -f matroska "$dir/${tag}_$ts.mkv" >/dev/null 2>>"$dir/ffmpeg.log"
 		else
 			case "$out" in
@@ -228,8 +240,8 @@ grab_prune() {
 }
 grab_seton() { awk -F'|' -v t="$1" -v v="$2" 'BEGIN{OFS="|"} $1==t{$5=v} {print}' "$GRABF" > "$GRABF.t" 2>/dev/null && mv "$GRABF.t" "$GRABF"; chmod 600 "$GRABF" 2>/dev/null; }
 grabcfg() {
-	tag=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"; mode="${5:-cont}"; sens="${6:-0.08}"; clip="${7:-30}"
-	[ -n "$tag" ] && [ -n "$url" ] || { echo "Uso: panel-kasa grabcfg <nombre> <rtsp://usuario:clave@ip:554/stream1> [seg] [dias] [cont|mov] [sens] [clip]"; return 1; }
+	tag=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"; mode="${5:-cont}"; sens="${6:-0.08}"; clip="${7:-30}"; aud="${8:-0}"; asens="${9:--32}"
+	[ -n "$tag" ] && [ -n "$url" ] || { echo "Uso: panel-kasa grabcfg <nombre> <rtsp://usuario:clave@ip:554/stream1> [seg] [dias] [cont|mov] [sens] [clip] [aud 0|1] [asens dB]"; return 1; }
 	on=0; old=$(g_line "$tag"); [ -n "$old" ] && on=$(echo "$old" | cut -d'|' -f5)
 	# al editar: si la URL nueva no trae credenciales y la anterior si, conservar las de antes
 	case "$url" in
@@ -237,8 +249,8 @@ grabcfg() {
 		rtsp://*) oldcred=$(echo "$old" | cut -d'|' -f2 | sed -n 's#^rtsp://\([^@/]*@\).*#\1#p'); [ -n "$oldcred" ] && url="rtsp://$oldcred$(echo "$url" | sed 's#^rtsp://##')";;
 	esac
 	[ -f "$GRABF" ] && { grep -v "^$tag|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF"; }
-	echo "$tag|$url|$seg|$keep|${on:-0}|$mode|$sens|$clip" >> "$GRABF"; chmod 600 "$GRABF"
-	echo "Grabacion '$tag' configurada (modo $mode, $seg s/segmento, $keep dias). Iniciala en el panel o con: $YO grabon $tag"
+	echo "$tag|$url|$seg|$keep|${on:-0}|$mode|$sens|$clip|$aud|$asens" >> "$GRABF"; chmod 600 "$GRABF"
+	echo "Grabacion '$tag' configurada (modo $mode, $seg s/segmento, $keep dias, sonido=$aud). Iniciala en el panel o con: $YO grabon $tag"
 }
 grab_add_b64() {   # payload base64url = nombre|rtsp_url|seg|keep|modo|sens|clip (desde el panel web)
 	b=$(echo "$1" | tr '_-' '/+'); case $(( ${#b} % 4 )) in 2) b="$b==";; 3) b="$b=";; esac
@@ -250,17 +262,29 @@ EOF
 	nm=$(echo "$dec" | cut -d'|' -f1); url=$(echo "$dec" | cut -d'|' -f2)
 	sg=$(echo "$dec" | cut -d'|' -f3); kp=$(echo "$dec" | cut -d'|' -f4)
 	md=$(echo "$dec" | cut -d'|' -f5); sn=$(echo "$dec" | cut -d'|' -f6); cl=$(echo "$dec" | cut -d'|' -f7)
+	ad=$(echo "$dec" | cut -d'|' -f8); as=$(echo "$dec" | cut -d'|' -f9)
 	[ -n "$nm" ] && [ -n "$url" ] || return 1
-	grabcfg "$nm" "$url" "${sg:-600}" "${kp:-7}" "${md:-cont}" "${sn:-0.08}" "${cl:-30}" >/dev/null
+	grabcfg "$nm" "$url" "${sg:-600}" "${kp:-7}" "${md:-cont}" "${sn:-0.08}" "${cl:-30}" "${ad:-0}" "${as:--32}" >/dev/null
 }
 grabon()  { [ -f "$GRABF" ] && grab_seton "$1" 1; grab_start "$1"; }
 graboff() { [ -f "$GRABF" ] && grab_seton "$1" 0; grab_stop "$1"; }
 grabdel() { graboff "$1"; grep -v "^$1|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF" 2>/dev/null; }
+# analiza el ultimo segmento COMPLETO (no el que se esta grabando) y avisa si hubo un pico de sonido
+grab_audscan() {
+	tag="$1"; athr="${2:--32}"; rb=$(rec_base); dir="$rb/$tag"
+	seg=$(ls -t "$dir/${tag}_"*.mkv 2>/dev/null | sed -n 2p); [ -n "$seg" ] || return 0
+	mark="$dir/.audlast"; [ "$(cat "$mark" 2>/dev/null)" = "$seg" ] && return 0
+	echo "$seg" > "$mark"
+	mx=$("$FFMPEG" -nostdin -i "$seg" -vn -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: *\(-*[0-9.]*\) dB.*/\1/p' | head -1)
+	[ -n "$mx" ] && awk "BEGIN{exit !($mx > $athr)}" 2>/dev/null && logw "sonido fuerte en $tag (${mx} dB) en $(basename "$seg")"
+}
 grabwatch() {
 	[ -f "$GRABF" ] || return 0
-	while IFS='|' read -r tag url seg keep on; do
+	while IFS='|' read -r tag url seg keep on mode sens clip aud asens; do
 		[ -n "$tag" ] || continue
-		[ "$on" = 1 ] && { g_run "$tag" || grab_start "$tag"; grab_prune "$tag"; }
+		[ "$on" = 1 ] || continue
+		g_run "$tag" || grab_start "$tag"; grab_prune "$tag"
+		[ "$mode" != mov ] && [ "$aud" = 1 ] && grab_audscan "$tag" "${asens:--32}"
 	done < "$GRABF"
 }
 
@@ -374,9 +398,9 @@ datos() {
 	[ -n "$ub" ] && usbfree=$(df -k "$ub" 2>/dev/null | awk 'NR==2{printf "%.1f",$4/1048576}')
 	gi=0
 	if [ -f "$GRABF" ]; then
-	while IFS='|' read -r gtag gurl gseg gkeep gon gmode gsens gclip; do
+	while IFS='|' read -r gtag gurl gseg gkeep gon gmode gsens gclip gaud gasens; do
 		[ -n "$gtag" ] || { gi=$((gi+1)); continue; }
-		[ -n "$gmode" ] || gmode=cont; [ -n "$gsens" ] || gsens=0.08; [ -n "$gclip" ] || gclip=30
+		[ -n "$gmode" ] || gmode=cont; [ -n "$gsens" ] || gsens=0.08; [ -n "$gclip" ] || gclip=30; [ -n "$gaud" ] || gaud=0; [ -n "$gasens" ] || gasens=-32
 		grun=0; g_run "$gtag" && grun=1; nseg=0; gsz=0; gult=""; gerr=""
 		if [ -n "$recbase" ] && [ -d "$recbase/$gtag" ]; then
 			nseg=$(ls "$recbase/$gtag/${gtag}_"*.mkv "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | wc -l)
@@ -389,7 +413,7 @@ datos() {
 			[ -z "$gerr" ] && [ -f "$recbase/$gtag/ffmpeg.log" ] && gerr=$(tail -n1 "$recbase/$gtag/ffmpeg.log" 2>/dev/null | tr -d '\r' | sed 's/^\[[^]]*\] *//' | cut -c1-140)
 		fi
 		murl=$(echo "$gurl" | sed 's#://[^@]*@#://#')
-		grab_json="$grab_json${grab_json:+,}{\"i\":$gi,\"tag\":\"$(esc "$gtag")\",\"url\":\"$(esc "$murl")\",\"on\":${gon:-0},\"run\":$grun,\"mode\":\"$(esc "$gmode")\",\"sens\":\"$(esc "$gsens")\",\"clip\":$(num "$gclip" 30),\"seg\":$(num "$gseg" 600),\"keep\":$(num "$gkeep" 7),\"nseg\":$(num "$nseg" 0),\"gb\":${gsz:-0},\"ultimo\":\"$(esc "$gult")\",\"err\":\"$(esc "$gerr")\"}"
+		grab_json="$grab_json${grab_json:+,}{\"i\":$gi,\"tag\":\"$(esc "$gtag")\",\"url\":\"$(esc "$murl")\",\"on\":${gon:-0},\"run\":$grun,\"mode\":\"$(esc "$gmode")\",\"sens\":\"$(esc "$gsens")\",\"clip\":$(num "$gclip" 30),\"aud\":${gaud:-0},\"asens\":\"$(esc "$gasens")\",\"seg\":$(num "$gseg" 600),\"keep\":$(num "$gkeep" 7),\"nseg\":$(num "$nseg" 0),\"gb\":${gsz:-0},\"ultimo\":\"$(esc "$gult")\",\"err\":\"$(esc "$gerr")\"}"
 		gi=$((gi+1))
 	done < "$GRABF"
 	fi
@@ -681,7 +705,7 @@ case "$1" in
 	cron) cron;; datos) datos;; evento) evento_web "$2";;
 	set) cli_set "$2" "$3";; cycle) cli_cycle "$2" "$3";; wdcheck) wdcheck;; descubrir|discover) descubrir;;
 	tset) t_cli_set "$2" "$3";; tapocred) tapocred "$2" "$3";;
-	grabcfg) grabcfg "$2" "$3" "$4" "$5" "$6" "$7" "$8";; grabon) grabon "$2";; graboff) graboff "$2";; grabdel) grabdel "$2";; grabwatch) grabwatch;; motionloop) grab_motion "$2";;
+	grabcfg) grabcfg "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}";; grabon) grabon "$2";; graboff) graboff "$2";; grabdel) grabdel "$2";; grabwatch) grabwatch;; motionloop) grab_motion "$2";;
 	grablist) [ -f "$GRABF" ] && sed 's/|/   /g' "$GRABF" || echo "(sin grabaciones)";;
 	buscarcam) buscarcam;; camlist) [ -f "$CAMF" ] && sed 's/|/   /g' "$CAMF" || echo "(sin camaras)";;
 	verlog) [ -f "$LOGF" ] && cat "$LOGF" || echo "(registro vacio)";; loglimpiar) : > "$LOGF"; echo "Registro limpiado.";;

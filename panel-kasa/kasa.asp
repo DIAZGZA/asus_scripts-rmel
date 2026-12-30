@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.8"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.10.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -86,9 +86,27 @@ Usuario <input type="text" id="guser" size="8"/>
 &nbsp;Segmento(s) <input type="text" id="gseg" size="4" value="600"/>
 &nbsp;Días <input type="text" id="gkeep" size="3" value="7"/><br>
 Modo <select id="gmode"><option value="cont">Continua</option><option value="mov">Por movimiento</option></select>
-<span id="movcfg" style="display:none">&nbsp;Sensibilidad <select id="gsens"><option value="0.15">Baja</option><option value="0.08" selected="selected">Media</option><option value="0.04">Alta</option></select>&nbsp;Clip(s) <input type="text" id="gclip" size="4" value="30"/></span>
+<span id="movcfg" style="display:none">&nbsp;Sensibilidad <select id="gsens"><option value="0.15">Baja</option><option value="0.08" selected="selected">Media</option><option value="0.04">Alta</option></select> <span id="senshelp" title="¿Qué es la sensibilidad?" style="cursor:pointer;color:#5aa9e6;font-weight:bold">&#9432;</span>&nbsp;Clip(s) <input type="text" id="gclip" size="4" value="30"/></span><br>
+Sonido <input type="checkbox" id="gaud"/> detectar
+<span id="audcfg" style="display:none">&nbsp;Sensibilidad <select id="gasens"><option value="-25">Baja</option><option value="-32" selected="selected">Media</option><option value="-40">Alta</option></select> <span id="audhelp" title="¿Qué es la sensibilidad de sonido?" style="cursor:pointer;color:#5aa9e6;font-weight:bold">&#9432;</span></span>
 &nbsp;<input type="button" class="button_gen" id="b_gadd" value="Añadir cámara"/>
 <input type="button" class="button_gen" id="b_gcancel" value="Cancelar" style="display:none"/>
+<div id="sensinfo" class="pf-mini" style="display:none;margin-top:8px;max-width:680px;border-left:3px solid #5aa9e6;padding:6px 10px;background:rgba(90,169,230,0.08)">
+<b>Sensibilidad de la detección de movimiento</b><br>
+Indica cuánto debe cambiar la imagen para contar como movimiento (umbral del <i>scene score</i> de ffmpeg, de 0 a 1). Cada 2&nbsp;s el addon compara la escena y, si el cambio supera el umbral, graba un clip de los segundos indicados en «Clip(s)».<br>
+• <b>Alta</b> (0.04): detecta cambios pequeños (alguien al fondo, un gato). Más avisos, pero puede dispararse con sombras, lluvia, insectos o cambios de luz.<br>
+• <b>Media</b> (0.08): equilibrio recomendado para la mayoría de escenas.<br>
+• <b>Baja</b> (0.15): solo cambios grandes (alguien cruzando de cerca). Menos falsos positivos, pero puede pasar por alto movimientos lejanos.<br>
+<i>Consejo:</i> si graba de más, baja la sensibilidad; si se le escapan cosas, súbela. Y «Clip(s)» es la duración de cada grabación tras detectar movimiento.
+</div>
+<div id="audinfo" class="pf-mini" style="display:none;margin-top:8px;max-width:680px;border-left:3px solid #5aa9e6;padding:6px 10px;background:rgba(90,169,230,0.08)">
+<b>Detección por sonido</b><br>
+Vigila el audio de la cámara y reacciona a los ruidos fuertes. El umbral se mide en decibelios (dB); el ambiente en silencio ronda −50 dB y un ruido claro sube hacia −30 dB.<br>
+• <b>Alta</b> (−40 dB): reacciona a sonidos moderados (una conversación, pasos). Más avisos.<br>
+• <b>Media</b> (−32 dB): equilibrio recomendado (un golpe, una puerta, un grito).<br>
+• <b>Baja</b> (−25 dB): solo ruidos muy fuertes (cristales, alarma). Menos falsos positivos.<br>
+En modo <b>Por movimiento</b>, un ruido por encima del umbral <b>también inicia la grabación</b> del clip (detecta por movimiento <i>o</i> por sonido). En modo <b>Continua</b>, cada segmento con un pico de sonido por encima del umbral se <b>anota en el registro</b> («sonido fuerte en …»). Requiere que la cámara tenga micrófono/audio en el RTSP.
+</div>
 </div>
 </div>
 <div class="pf-mini" style="margin-top:6px;color:#8fbde8">Graba el RTSP de la cámara al USB del router por segmentos (estilo NVR), con retención automática y reinicio si se cae. Elige la marca (rellena puerto y ruta típicos; puedes editarlos), pon IP y el usuario/clave de la cámara (en Tapo, la «cuenta de dispositivo» de Ajustes → Avanzado). También por SSH: <code>panel-kasa grabcfg salon rtsp://usuario:clave@192.168.0.60:554/stream1 600 7</code>. Los vídeos quedan en el USB (<code>panelkasa-rec/&lt;nombre&gt;/</code>), accesibles por Samba/USB.</div>
@@ -213,6 +231,7 @@ function pintaGrab(j){
 			else if(r.on) est = PF.pastilla("arrancando…", "aviso");
 			else est = PF.pastilla("parada", "off");
 			var modo = r.mode === "mov" ? ' <span class="pf-p" style="background:#3a6ea5">movimiento</span>' : '';
+			if(r.aud == 1) modo += ' <span class="pf-p" style="background:#5a3a8a">sonido</span>';
 			var acc = '<button type="button" class="pf-sw" onclick="editarGrab(' + r.i + ')">Editar</button>' + (r.on ? btn("graboff", r.i, "Parar") : btn("grabon", r.i, "Iniciar")) + btn("grabdel", r.i, "Quitar");
 			return [{ html: PF.e(r.tag) + modo }, { html: '<span class="pf-mini">' + PF.e(r.url) + '</span>' }, { html: est }, PF.n(r.nseg, 0), PF.n(r.gb, 2) + " GB", r.ultimo ? PF.e(r.ultimo) : "–", { html: acc }];
 		}));
@@ -314,6 +333,8 @@ function editarGrab(i){
 	PF.id("gseg").value = r.seg; PF.id("gkeep").value = r.keep;
 	PF.id("gmode").value = r.mode || "cont"; PF.id("movcfg").style.display = (r.mode === "mov") ? "inline" : "none";
 	if(r.sens) PF.id("gsens").value = r.sens; if(r.clip) PF.id("gclip").value = r.clip;
+	PF.id("gaud").checked = (r.aud == 1); PF.id("audcfg").style.display = (r.aud == 1) ? "inline" : "none";
+	if(r.asens) PF.id("gasens").value = r.asens;
 	PF.id("gnom").readOnly = true; PF.id("gnom").style.background = "#2a2a2a";
 	PF.id("b_gadd").value = "Guardar cambios";
 	PF.id("b_gcancel").style.display = "inline";
@@ -323,6 +344,7 @@ function editarGrab(i){
 function cancelarEdicion(){
 	PF.id("gnom").readOnly = false; PF.id("gnom").style.background = "";
 	PF.id("gnom").value = ""; PF.id("gip").value = ""; PF.id("gpath").value = ""; PF.id("guser").value = ""; PF.id("gpass").value = "";
+	PF.id("gaud").checked = false; PF.id("audcfg").style.display = "none"; PF.id("audinfo").style.display = "none";
 	PF.id("b_gadd").value = "Añadir cámara";
 	PF.id("b_gcancel").style.display = "none";
 	PF.id("pf_msg").textContent = "Edición cancelada.";
@@ -377,15 +399,20 @@ function inicio(){
 		var url = "rtsp://" + cred + ip + ":" + port + path;
 		var seg = PF.id("gseg").value.replace(/\D/g, "") || "600", keep = PF.id("gkeep").value.replace(/\D/g, "") || "7";
 		var mode = PF.id("gmode").value, sens = PF.id("gsens").value, clip = PF.id("gclip").value.replace(/\D/g, "") || "30";
+		var aud = PF.id("gaud").checked ? "1" : "0", asens = PF.id("gasens").value;
 		var editando = PF.id("gnom").readOnly;
 		PF.id("pf_msg").textContent = (editando ? "Guardando cambios en «" : "Añadiendo «") + nm + "»…";
-		PF.pedir(this, "panelkasa_grabadd_" + b64url(nm + "|" + url + "|" + seg + "|" + keep + "|" + mode + "|" + sens + "|" + clip), "kasa.json", D ? D.ts : 0, pinta, 20);
+		PF.pedir(this, "panelkasa_grabadd_" + b64url(nm + "|" + url + "|" + seg + "|" + keep + "|" + mode + "|" + sens + "|" + clip + "|" + aud + "|" + asens), "kasa.json", D ? D.ts : 0, pinta, 20);
 		var reset = function(){ PF.id("gnom").readOnly = false; PF.id("gnom").style.background = ""; PF.id("b_gadd").value = "Añadir cámara"; PF.id("b_gcancel").style.display = "none"; };
 		reset(); setTimeout(reset, 2000);
 		PF.id("gnom").value = ""; PF.id("guser").value = ""; PF.id("gpass").value = "";
+		PF.id("gaud").checked = false; PF.id("audcfg").style.display = "none"; PF.id("audinfo").style.display = "none"; PF.id("sensinfo").style.display = "none";
 	};
 	PF.id("b_gcancel").onclick = cancelarEdicion;
-	PF.id("gmode").onchange = function(){ PF.id("movcfg").style.display = this.value === "mov" ? "inline" : "none"; };
+	PF.id("senshelp").onclick = function(){ var s = PF.id("sensinfo"); s.style.display = s.style.display === "none" ? "block" : "none"; };
+	PF.id("audhelp").onclick = function(){ var s = PF.id("audinfo"); s.style.display = s.style.display === "none" ? "block" : "none"; };
+	PF.id("gaud").onchange = function(){ PF.id("audcfg").style.display = this.checked ? "inline" : "none"; if(!this.checked) PF.id("audinfo").style.display = "none"; };
+	PF.id("gmode").onchange = function(){ var mov = this.value === "mov"; PF.id("movcfg").style.display = mov ? "inline" : "none"; if(!mov) PF.id("sensinfo").style.display = "none"; };
 }
 </script>
 </body>

@@ -81,6 +81,8 @@ En la app Tapo crea una **«cuenta de dispositivo»** (Ajustes → Avanzado → 
 /jffs/addons/panelkasa/panel-kasa.sh loglimpiar      # limpia el registro
 ```
 
+**Detección por sonido**: marca «Sonido → detectar» y elige su sensibilidad (Baja −25 dB / Media −32 dB / Alta −40 dB; cada control tiene un ⓘ con la explicación). En modo **Por movimiento**, un ruido por encima del umbral **también inicia el clip** (dispara por movimiento *o* por sonido). En modo **Continua**, cada segmento con un pico de sonido se **anota en el registro**. Requiere que la cámara tenga audio en el RTSP.
+
 **Modo movimiento**: en el formulario elige Modo → «Por movimiento» (o CLI: `grabcfg <nombre> <url> <seg> <dias> mov <sensibilidad 0.04-0.15> <clip_s>`). En ese modo el addon sondea el RTSP cada pocos segundos y, al detectar cambio de escena, graba un clip de los segundos indicados (detección por ffmpeg; usa la cámara con `-c copy`, sin recodificar la grabación).
 
 **Editar una cámara**: en la lista de grabación, el botón **«Editar»** carga la cámara en el formulario. Cambia lo que quieras y pulsa «Añadir cámara» (sobrescribe la de ese nombre). Si dejas **usuario y clave en blanco**, se conservan los actuales (el panel no guarda la contraseña, solo está en el router).
