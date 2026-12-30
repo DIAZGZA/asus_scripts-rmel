@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.3.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.3.1"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -55,10 +55,11 @@
 <h3>Anomalías</h3><div id="an"></div>
 <h3>Enchufes Kasa</h3><div id="tabla"></div>
 <div style="margin-top:8px" class="pf-mini">Añadir por IP: <input type="text" id="ipin" size="15" placeholder="192.168.0.50"/> <input type="button" class="button_gen" id="b_add" value="Añadir"/></div>
-<h3>Tapo (hub, sensores y enchufes)</h3>
+<h3>Tapo (hub, sensores, enchufes y cámaras)</h3>
 <div id="tapocfg" class="pf-q" style="margin-bottom:6px"></div>
 <div id="tapo"></div>
-<div style="margin-top:8px" class="pf-mini">Añadir Tapo por IP: <input type="text" id="tipin" size="15" placeholder="192.168.0.217"/> <input type="button" class="button_gen" id="b_tadd" value="Añadir Tapo"/></div>
+<div style="margin-top:8px" class="pf-mini">Añadir Tapo (hub · enchufe · <b>cámara</b>) por IP: <input type="text" id="tipin" size="15" placeholder="192.168.0.217"/> <input type="button" class="button_gen" id="b_tadd" value="Añadir Tapo"/></div>
+<div class="pf-mini" style="margin-top:4px;color:#8fbde8">Las <b>cámaras Tapo</b> (C100/C200/C210/C500…) se añaden igual: pon su IP aquí o pulsa «Buscar enchufes» (escanea el puerto 443). El panel detecta el tipo y mostrará sus controles (privacidad/lente, LED, movimiento, PTZ). El vídeo en vivo va por Home Assistant/ONVIF, no por este panel.</div>
 <h3>Consumo (W)</h3>
 <div class="pf-mini" style="margin-bottom:4px">Enchufe: <select id="selg"></select></div>
 <div id="g"><div class="pf-vacio">Sin datos de consumo todavía.</div></div>
@@ -124,7 +125,7 @@ function lecturaTapo(h){
 function pintaTapo(j){
 	var t = j.tapo || [];
 	PF.id("tapocfg").innerHTML = j.tcfg ? "" : '<b style="color:#f5c04a">Faltan las credenciales Tapo.</b> Ponlas en el router: menú del addon, opción «Credenciales Tapo» (usuario admin + la clave de tu cuenta Tapo).';
-	if(!t.length){ PF.id("tapo").innerHTML = vac("No hay dispositivos Tapo. Pulsa «Buscar enchufes» o añade una IP (p. ej. el hub H200)."); return; }
+	if(!t.length){ PF.id("tapo").innerHTML = vac("No hay dispositivos Tapo. Pulsa «Buscar enchufes» o añade una IP abajo: vale el hub H200, un enchufe o una cámara Tapo."); return; }
 	PF.id("tapo").innerHTML = t.map(function(d){
 		if(!d.online)
 			return '<div class="pf-a aviso"><b class="pf-m">!</b><div><b>' + PF.e(d.alias) + '</b> <span class="pf-mini">' + PF.e(d.ip) + '</span><br>' + PF.e(d.err || "sin respuesta") + ' &nbsp;' + btn("tdel", d.i, "Quitar") + '</div></div>';
