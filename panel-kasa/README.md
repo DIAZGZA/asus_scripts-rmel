@@ -16,6 +16,8 @@ Addon para **Asuswrt-Merlin** (probado en ASUS RT-BE88U) que añade una pestaña
 - **Watchdog por dispositivo** — vigila un host por ping; si deja de responder, **reinicia automáticamente** el enchufe asociado (idea del `nodemon` de uKasa).
 - **Tapo (hub, sensores, enchufes y cámaras)** — descubre el hub **H200** y lista **sus sensores hijos** con lectura en vivo: **temperatura/humedad** (T315/T310), **movimiento** (T100), **contacto puerta/ventana** (T110), **fuga de agua** (T300)…, con **estado** y **batería** (avisa de batería baja). Para enchufes Tapo, **encender/apagar**. Para **cámaras Tapo** (C100/C200/C210/C500…): **privacidad (tapar lente)**, **LED**, **detección de movimiento** y **mover (PTZ)** en las motorizadas. Alta por IP y descubrimiento en el puerto 443.
 
+- **Autodescubrimiento de cámaras** — «Buscar enchufes y cámaras» escanea la LAN (puertos 554 RTSP, 2020 ONVIF‑Tapo, 8000 Hikvision, 88 Foscam), adivina la **marca** por puertos y nombre DHCP (Foscam, Reolink, Hikvision, Dahua, Amcrest, Tapo) y lista las cámaras encontradas con un botón **«Usar»** que rellena el formulario; solo pones usuario y clave.
+- **Registro y avisos** — sección con **avisos en vivo** (faltan credenciales Tapo, falta openssl/ffmpeg/USB, grabación caída…) y un **registro** de los últimos eventos (descubrimientos, encendidos/apagados, grabaciones, fallos de hub/enchufes/cámaras), con botón de limpiar. También en el syslog (`logger -t panelkasa`) y por SSH con `panel-kasa verlog`.
 - **Grabación de cámaras a USB (estilo NVR)** — graba el **RTSP** de una cámara (Tapo u otra ONVIF/RTSP) al **disco USB del router** con **ffmpeg**, por **segmentos** (sin recodificar, `-c copy`, bajo consumo de CPU), con **retención automática** (borra lo más viejo de X días) y **watchdog** que reinicia la grabación si se cae. Estado en el panel (grabando/parada, nº de segmentos, tamaño, último fichero, espacio libre del USB) y botones **iniciar/parar/quitar**. Los vídeos quedan en `panelkasa-rec/<nombre>/` del USB, accesibles por Samba/USB.
 
 > El **vídeo en vivo** de las cámaras va por **RTSP (554) / ONVIF (2020)** y requiere crear una **«cuenta de dispositivo»** en la app Tapo; eso se ve mejor en **Home Assistant**, un NVR/Frigate o un visor, no en este panel del router. El panel hace el **control local** (no necesita esa cuenta: usa el login `admin` + clave de cuenta). La **grabación a USB** sí usa esa cuenta de dispositivo (va dentro de la URL RTSP).
@@ -75,6 +77,8 @@ En la app Tapo crea una **«cuenta de dispositivo»** (Ajustes → Avanzado → 
 /jffs/addons/panelkasa/panel-kasa.sh graboff salon   # para
 /jffs/addons/panelkasa/panel-kasa.sh grablist        # lista lo configurado
 /jffs/addons/panelkasa/panel-kasa.sh grabffmpeg      # instala ffmpeg si falta
+/jffs/addons/panelkasa/panel-kasa.sh verlog          # muestra el registro del addon
+/jffs/addons/panelkasa/panel-kasa.sh loglimpiar      # limpia el registro
 ```
 
 Requiere **ffmpeg** (Entware) y un **USB** montado en el router. Los vídeos se guardan en `<USB>/panelkasa-rec/<nombre>/` como `.mp4` con fecha/hora; el watchdog (cron cada 2 min) mantiene viva la grabación y borra lo más antiguo pasados los días de retención.
