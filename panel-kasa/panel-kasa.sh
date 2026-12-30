@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.0"
+VERSION="0.9.1"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -182,12 +182,19 @@ grab_motion() {
 	tag="$1"; ln=$(g_line "$tag"); [ -n "$ln" ] || return 1
 	url=$(echo "$ln" | cut -d'|' -f2); sens=$(echo "$ln" | cut -d'|' -f7); [ -n "$sens" ] || sens=0.08
 	clip=$(num "$(echo "$ln" | cut -d'|' -f8)" 30); rb=$(rec_base); dir="$rb/$tag"; mkdir -p "$dir"
+	log "movimiento $tag: vigilando (sensibilidad $sens, clip ${clip}s)"
 	while :; do
-		mv=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1 | grep -c "lavfi.scene_score")
-		if [ "${mv:-0}" -gt 0 ]; then
+		out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1)
+		if echo "$out" | grep -q "lavfi.scene_score"; then
 			ts=$(date +%Y%m%d_%H%M%S); log "movimiento en $tag: grabo ${clip}s"
 			"$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" -t "$clip" -c copy "$dir/${tag}_$ts.mp4" >/dev/null 2>>"$dir/ffmpeg.log"
 		else
+			case "$out" in
+				*401*|*Unauthorized*)        logw "camara $tag: usuario/clave RTSP incorrectos";;
+				*404*|*"Not Found"*)         logw "camara $tag: ruta RTSP incorrecta";;
+				*"Connection refused"*|*"timed out"*|*"No route"*|*"Connection reset"*) logw "camara $tag: no responde (red/puerto)";;
+				*"Invalid data received"*|*"Server returned 4"*|*"Server returned 5"*|*"method DESCRIBE failed"*) logw "camara $tag: error RTSP";;
+			esac
 			sleep 2
 		fi
 	done
