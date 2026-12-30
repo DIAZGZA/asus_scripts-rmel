@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.5.0] - 2026-12-30
+
+### Añadido
+- **Ingress de add-ons de Home Assistant detrás de Caddy, compatible con todos los navegadores**: `Caddy_Gen` reescribe ahora la cookie `ingress_session` que emite HA a `SameSite=None; Secure; Partitioned` (CHIPS) en cada `reverse_proxy`. Antes, al servir un HAOS por Caddy, los paneles de add-ons con *ingress* daban **401: Unauthorized** en navegadores que bloquean cookies de terceros/entre sitios (p. ej. Opera; también afecta a Safari/Firefox con la protección antitracking), porque el navegador no reenviaba la cookie del iframe `/api/hassio_ingress/<token>/`. La reescritura solo toca la cookie `ingress_session` (no-op para cualquier otro host), así que es segura para proxys que no sean HA. Por IP directa ya funcionaba; ahora también por el dominio.
+
 ## [v0.4.4] - 2026-12-24
 
 ### Corregido

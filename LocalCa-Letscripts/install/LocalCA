@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.4.4"
+readonly SCRIPT_VERSION="v0.5.0"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -499,11 +499,16 @@ Caddy_Gen(){
 						echo "			transport http {"
 						echo "				tls_insecure_skip_verify"
 						echo "			}"
+						echo '			header_down Set-Cookie "ingress_session=([^;]*).*" "ingress_session=${1}; Path=/api/hassio_ingress/; HttpOnly; Secure; SameSite=None; Partitioned"'
 						echo "		}"
 					elif [ "$rs" = "https" ]; then
-						echo "		reverse_proxy https://$rb"
+						echo "		reverse_proxy https://$rb {"
+						echo '			header_down Set-Cookie "ingress_session=([^;]*).*" "ingress_session=${1}; Path=/api/hassio_ingress/; HttpOnly; Secure; SameSite=None; Partitioned"'
+						echo "		}"
 					else
-						echo "		reverse_proxy $rb"
+						echo "		reverse_proxy $rb {"
+						echo '			header_down Set-Cookie "ingress_session=([^;]*).*" "ingress_session=${1}; Path=/api/hassio_ingress/; HttpOnly; Secure; SameSite=None; Partitioned"'
+						echo "		}"
 					fi
 					echo "	}"
 					echo ""
