@@ -5,6 +5,7 @@ Colección de addons que añaden una pestaña a la web del router ASUS (RT-BE88U
 | Carpeta | Pestaña | Para qué sirve |
 | --- | --- | --- |
 | [`panel-estado`](panel-estado) | Panel Estado | CPU, memoria, temperatura, internet, WiFi y puertos. Avisa de anomalías y recomienda mejoras. |
+| [`panel-servicios`](panel-servicios) | Servicios | Cron, watchdogs, addons instalados, puertos en escucha y scripts de evento del router. Avisa de anomalías. Botón de buscar/actualizar. |
 | [`fibra-gpon`](fibra-gpon) | Fibra GPON | Señal, estado, temperatura y errores del módulo SFP Huawei MA5671A. |
 | [`LocalCa-Letscripts`](LocalCa-Letscripts) | LocalCA | Autoridad de certificación local (cliente mTLS / servidor) + Let's Encrypt por DNS-01 (Dynu) con despliegue a proxy. |
 | [`YazFi-AsusRmel`](YazFi-AsusRmel) | YazFi | Redes de invitados por SSID: subred/DHCP propios, acceso a LAN y a subred remota por VPN/túnel, horario on/off y límite de velocidad. Fork de [jackyaz/YazFi](https://github.com/jackyaz/YazFi) · repo propio: [DIAZGZA/YazFi-AsusRmel](https://github.com/DIAZGZA/YazFi-AsusRmel). |
@@ -20,6 +21,12 @@ Panel Estado:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-estado/instalar.sh -o /tmp/pe.sh && sh /tmp/pe.sh
+```
+
+Panel Servicios (cron, watchdogs, addons, puertos UI y scripts):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-servicios/instalar.sh -o /tmp/ps.sh && sh /tmp/ps.sh
 ```
 
 Fibra GPON (pide la IP, el usuario y la contraseña del módulo):
