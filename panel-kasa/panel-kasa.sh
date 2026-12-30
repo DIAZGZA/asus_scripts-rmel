@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.5"
+VERSION="0.9.6"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -187,8 +187,8 @@ grab_start() {
 		echo $! > "$(g_pid "$tag")"; log "grab start $tag (movimiento)"
 	else
 		nohup "$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" \
-			-c:v copy -c:a aac -f segment -segment_time "$seg" -reset_timestamps 1 -strftime 1 \
-			"$dir/${tag}_%Y%m%d_%H%M%S.mp4" >/dev/null 2>"$dir/ffmpeg.log" &
+			-c:v copy -c:a aac -f segment -segment_time "$seg" -segment_format matroska -reset_timestamps 1 -strftime 1 \
+			"$dir/${tag}_%Y%m%d_%H%M%S.mkv" >/dev/null 2>"$dir/ffmpeg.log" &
 		echo $! > "$(g_pid "$tag")"; log "grab start $tag (continua)"
 	fi
 }
@@ -203,7 +203,7 @@ grab_motion() {
 		out=$("$FFMPEG" -nostdin -rtsp_transport tcp -i "$url" -t 2 -an -vf "select='gt(scene,$sens)',metadata=print" -f null - 2>&1)
 		if echo "$out" | grep -q "lavfi.scene_score"; then
 			ts=$(date +%Y%m%d_%H%M%S); log "movimiento en $tag: grabo ${clip}s"
-			"$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" -t "$clip" -c:v copy -c:a aac "$dir/${tag}_$ts.mp4" >/dev/null 2>>"$dir/ffmpeg.log"
+			"$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" -t "$clip" -c:v copy -c:a aac -f matroska "$dir/${tag}_$ts.mkv" >/dev/null 2>>"$dir/ffmpeg.log"
 		else
 			case "$out" in
 				*401*|*Unauthorized*)        logw "camara $tag: usuario/clave RTSP incorrectos";;
@@ -224,7 +224,7 @@ grab_stop() {
 }
 grab_prune() {
 	tag="$1"; keep=$(num "$(g_line "$tag" | cut -d'|' -f4)" 7); rb=$(rec_base)
-	[ -n "$rb" ] && [ "$keep" -gt 0 ] 2>/dev/null && find "$rb/$tag" -name "${tag}_*.mp4" -mtime +"$keep" -delete 2>/dev/null
+	[ -n "$rb" ] && [ "$keep" -gt 0 ] 2>/dev/null && find "$rb/$tag" \( -name "${tag}_*.mkv" -o -name "${tag}_*.mp4" \) -mtime +"$keep" -delete 2>/dev/null
 }
 grab_seton() { awk -F'|' -v t="$1" -v v="$2" 'BEGIN{OFS="|"} $1==t{$5=v} {print}' "$GRABF" > "$GRABF.t" 2>/dev/null && mv "$GRABF.t" "$GRABF"; chmod 600 "$GRABF" 2>/dev/null; }
 grabcfg() {
@@ -379,9 +379,9 @@ datos() {
 		[ -n "$gmode" ] || gmode=cont; [ -n "$gsens" ] || gsens=0.08; [ -n "$gclip" ] || gclip=30
 		grun=0; g_run "$gtag" && grun=1; nseg=0; gsz=0; gult=""; gerr=""
 		if [ -n "$recbase" ] && [ -d "$recbase/$gtag" ]; then
-			nseg=$(ls "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | wc -l)
+			nseg=$(ls "$recbase/$gtag/${gtag}_"*.mkv "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | wc -l)
 			gsz=$(du -sk "$recbase/$gtag" 2>/dev/null | awk '{printf "%.2f",$1/1048576}')
-			gult=$(ls -t "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | head -1); gult=$(basename "$gult" 2>/dev/null)
+			gult=$(ls -t "$recbase/$gtag/${gtag}_"*.mkv "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | head -1); gult=$(basename "$gult" 2>/dev/null)
 		fi
 		if [ "$grun" = 0 ] && [ "${gon:-0}" = 1 ]; then
 			[ "$ffok" = 1 ] || gerr="falta ffmpeg (instálalo en el panel)"

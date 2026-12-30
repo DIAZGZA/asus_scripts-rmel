@@ -87,7 +87,9 @@ En la app Tapo crea una **«cuenta de dispositivo»** (Ajustes → Avanzado → 
 
 **Registro en PDF**: en «Registro y avisos», el botón **«Descargar PDF»** abre una vista imprimible con los avisos y eventos; en el diálogo de impresión elige *Guardar como PDF*.
 
-Requiere **ffmpeg** (Entware) y un **USB** montado en el router. Los vídeos se guardan en `<USB>/panelkasa-rec/<nombre>/` como `.mp4` con fecha/hora; el watchdog (cron cada 2 min) mantiene viva la grabación y borra lo más antiguo pasados los días de retención.
+Requiere **ffmpeg** (Entware) y un **USB** montado en el router. Los vídeos se guardan en `<USB>/panelkasa-rec/<nombre>/` como **`.mkv`** con fecha/hora; el watchdog (cron cada 2 min) mantiene viva la grabación y borra lo más antiguo pasados los días de retención.
+
+> **¿Por qué MKV y no MP4?** Las cámaras IP mandan *timestamps* irregulares y la grabación puede cortarse en cualquier momento (parar, corte de luz). El MP4 necesita un índice al final y es estricto con los timestamps, así que un MP4 cortado **no abre en el reproductor de Windows**. El MKV es *streamable* (cada segmento se reproduce aunque se corte) y tolera esos timestamps sin recodificar. Windows 10/11 reproducen MKV de forma nativa, igual que VLC. El vídeo se copia tal cual (sin gasto de CPU) y solo el audio se pasa a AAC.
 
 ## Desinstalar
 
