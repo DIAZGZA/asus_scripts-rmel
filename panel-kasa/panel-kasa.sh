@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.7.0"
+VERSION="0.8.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -339,9 +339,9 @@ datos() {
 	# camaras descubiertas (candidatas a grabar)
 	cams_json=""
 	if [ -f "$CAMF" ]; then
-	while IFS='|' read -r cip cname cbrand cports; do
+	while IFS='|' read -r cip cname cbrand cpath csrv; do
 		[ -n "$cip" ] || continue
-		cams_json="$cams_json${cams_json:+,}{\"ip\":\"$(esc "$cip")\",\"name\":\"$(esc "$cname")\",\"brand\":\"$(esc "$cbrand")\",\"ports\":\"$(esc "$cports")\"}"
+		cams_json="$cams_json${cams_json:+,}{\"ip\":\"$(esc "$cip")\",\"name\":\"$(esc "$cname")\",\"brand\":\"$(esc "$cbrand")\",\"path\":\"$(esc "$cpath")\",\"server\":\"$(esc "$csrv")\"}"
 	done < "$CAMF"
 	fi
 
@@ -373,6 +373,49 @@ datos() {
 	"an":[$an_json],
 	"hist":$hist}
 	FIN
+}
+
+# ---------- descubrimiento de camaras (barrido RTSP en el 554) ----------
+# nmap suele NO ver camaras; un OPTIONS/DESCRIBE RTSP al 554 es fiable y no necesita login.
+rtsp_opt()  { printf 'OPTIONS rtsp://%s:554 RTSP/1.0\r\nCSeq: 1\r\n\r\n' "$1" | nc -w 2 "$1" 554 2>/dev/null; }
+rtsp_code() { printf 'DESCRIBE rtsp://%s:554%s RTSP/1.0\r\nCSeq: 1\r\n\r\n' "$1" "$2" | nc -w 2 "$1" 554 2>/dev/null | head -n1 | tr -d '\r' | awk '{print $2}'; }
+rtsp_path() {
+	for p in /videoMain /stream1 /h264Preview_01_main "/Streaming/Channels/101" "/cam/realmonitor?channel=1&subtype=0" /live/ch00_0 /11 /live.sdp /media/video1 /ch0_0.h264; do
+		case "$(rtsp_code "$1" "$p")" in 200|401|403) echo "$p"; return;; esac
+	done
+}
+cam_scan() {
+	base=$(nv lan_ipaddr | sed 's/\.[0-9]*$//'); [ -n "$base" ] || base=192.168.1
+	: > "$CAMF"; rm -rf "$TMP/cs"; mkdir -p "$TMP/cs"
+	i=1
+	while [ $i -le 254 ]; do
+		cip="$base.$i"
+		( r=$(rtsp_opt "$cip"); case "$r" in *RTSP/1.0*) echo "$r" | tr -d '\r' | awk 'tolower($0)~/^server:/{sub(/^[Ss]erver:[ ]*/,"");print;exit}' > "$TMP/cs/$cip";; esac ) &
+		i=$((i+1)); [ $((i % 30)) -eq 0 ] && wait
+	done
+	wait
+	cnum=0
+	for F in "$TMP/cs"/*; do
+		[ -f "$F" ] || continue
+		cip=$(basename "$F"); srv=$(cat "$F" 2>/dev/null)
+		cname=""
+		for L in /var/lib/misc/dnsmasq.leases /tmp/dnsmasq.leases; do
+			[ -f "$L" ] && { cname=$(awk -v ip="$cip" '$3==ip{print $4; exit}' "$L"); [ "$cname" = "*" ] && cname=""; [ -n "$cname" ] && break; }
+		done
+		cpath=$(rtsp_path "$cip")
+		ls=$(echo "$srv $cname" | tr 'A-Z' 'a-z'); brand=onvif
+		case "$cpath" in */Streaming/Channels/*) brand=hik;; */cam/realmonitor*) brand=dahua;; */h264Preview*) brand=reolink;; /stream1) brand=tapo;; /videoMain) brand=foscam;; esac
+		case "$ls" in *foscam*) brand=foscam;; *reolink*) brand=reolink;; *hikvision*) brand=hik;; *dahua*) brand=dahua;; *amcrest*) brand=amcrest;; *tapo*) brand=tapo;; esac
+		echo "$cip|$cname|$brand|${cpath:-/}|$srv" >> "$CAMF"; cnum=$((cnum+1)); log "camara $cip ($brand${srv:+, $srv})"
+	done
+	rm -rf "$TMP/cs"; echo "$cnum"
+}
+buscarcam() {
+	cn=$(cam_scan)
+	publicar accion.json <<-FIN
+	{"ts":$(date +%s),"ok":1,"msg":"Busqueda de camaras: $cn encontrada(s)."}
+	FIN
+	datos
 }
 
 # ---------- descubrimiento ----------
@@ -415,30 +458,8 @@ descubrir() {
 		case "$pr" in *device_confirm*|*-60502*|*-40413*) echo "$ip" >> "$TAPOF"; tnuevos=$((tnuevos+1)); log "tapo descubierto $ip";; esac
 	done < "$TMP/tfound"
 
-	# --- camaras RTSP/ONVIF (Foscam, Reolink, Hikvision, Dahua, Amcrest, Tapo...) ---
-	: > "$CAMF"; : > "$TMP/cfound"
-	if which nmap >/dev/null 2>&1; then
-		nmap -p 554,2020,8000,88 --open -n "$red" 2>/dev/null | awk '
-			/report for/{ if(ip && pl) print ip"|"pl; ip=$NF; gsub(/[()]/,"",ip); pl="" }
-			/^[0-9]+\/tcp[ \t]+open/{ split($1,a,"/"); pl=pl (pl?",":"") a[1] }
-			END{ if(ip && pl) print ip"|"pl }' >> "$TMP/cfound"
-	fi
-	cnum=0
-	while IFS='|' read -r cip cports; do
-		[ -n "$cip" ] || continue
-		case ",$cports," in *,554,*|*,2020,*|*,8000,*|*,88,*) ;; *) continue;; esac
-		cname=""
-		for L in /var/lib/misc/dnsmasq.leases /tmp/dnsmasq.leases; do
-			[ -f "$L" ] && { cname=$(awk -v ip="$cip" '$3==ip{print $4; exit}' "$L"); [ -n "$cname" ] && break; }
-		done
-		lb=$(echo "$cname" | tr 'A-Z' 'a-z'); brand=onvif
-		case "$lb" in *foscam*) brand=foscam;; *reolink*) brand=reolink;; *hik*) brand=hik;; *dahua*) brand=dahua;; *amcrest*) brand=amcrest;; *tapo*|*c1[0-9][0-9]*|*c2[0-9][0-9]*|*c5[0-9][0-9]*) brand=tapo;; esac
-		[ "$brand" = onvif ] && case ",$cports," in *,2020,*) brand=tapo;; *,8000,*) brand=hik;; *,88,*) brand=foscam;; esac
-		echo "$cip|$cname|$brand|$cports" >> "$CAMF"; cnum=$((cnum+1))
-	done < "$TMP/cfound"
-
 	publicar accion.json <<-FIN
-	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos Kasa, $tnuevos Tapo y $cnum camara(s)."}
+	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos enchufe(s) Kasa y $tnuevos Tapo nuevo(s). Las camaras: boton «Buscar camaras»."}
 	FIN
 	datos
 }
@@ -483,6 +504,7 @@ evento_web() {
 		graboff_*)  gt=$(g_tagat "${ev#graboff_}"); [ -n "$gt" ] && graboff "$gt"; datos;;
 		grabdel_*)  gt=$(g_tagat "${ev#grabdel_}"); [ -n "$gt" ] && grabdel "$gt"; datos;;
 		grabffmpeg) opkg install ffmpeg >/dev/null 2>&1; datos;;
+		buscarcam)  buscarcam;;
 		loglimpiar) : > "$LOGF"; log "registro limpiado"; datos;;
 		add_*)   dev_add "$(echo "${ev#add_}" | tr '_' '.')"; datos;;
 		del_*)   dev_del "${ev#del_}"; datos;;
@@ -603,6 +625,7 @@ case "$1" in
 	tset) t_cli_set "$2" "$3";; tapocred) tapocred "$2" "$3";;
 	grabcfg) grabcfg "$2" "$3" "$4" "$5";; grabon) grabon "$2";; graboff) graboff "$2";; grabdel) grabdel "$2";; grabwatch) grabwatch;;
 	grablist) [ -f "$GRABF" ] && sed 's/|/   /g' "$GRABF" || echo "(sin grabaciones)";;
+	buscarcam) buscarcam;; camlist) [ -f "$CAMF" ] && sed 's/|/   /g' "$CAMF" || echo "(sin camaras)";;
 	verlog) [ -f "$LOGF" ] && cat "$LOGF" || echo "(registro vacio)";; loglimpiar) : > "$LOGF"; echo "Registro limpiado.";;
 	grabffmpeg) echo "Instalando ffmpeg..."; opkg install ffmpeg;;
 	*) echo "$NOMBRE $VERSION"; echo "Uso: panel-kasa [datos|descubrir|set <i> on|off|cycle <i>|tset <i> on|off|tapocred <u> <clave>|grabcfg <nombre> <rtsp_url> [seg] [dias]|grabon|graboff|grabdel|grablist|actualizar|desinstalar]";;

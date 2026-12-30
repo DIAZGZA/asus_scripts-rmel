@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.7.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.8.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -48,7 +48,7 @@
 <div class="pf">
 <div class="pf-cab"><div id="c"></div>
 <input type="button" class="button_gen" id="b_act" value="Refrescar"/>
-<input type="button" class="button_gen" id="b_disc" value="Buscar enchufes y cámaras"/>
+<input type="button" class="button_gen" id="b_disc" value="Buscar enchufes"/>
 <input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/></div>
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div class="pf-g" id="f"></div>
@@ -65,6 +65,7 @@
 <div id="grab"></div>
 <div class="pf-q" style="margin-top:8px">
 <b>Añadir cámara para grabar</b> <span class="pf-mini">(Foscam, Reolink, Hikvision, Dahua, Tapo, ONVIF/RTSP…)</span>
+<input type="button" class="button_gen" id="b_camscan" value="Buscar cámaras en la red" style="margin-left:8px"/>
 <div id="cams" class="pf-mini" style="margin:4px 0"></div>
 <div class="pf-mini" style="margin-top:4px;line-height:1.9">
 Marca <select id="gmarca">
@@ -211,10 +212,11 @@ function pintaGrab(j){
 	var bf = PF.id("b_ffmpeg");
 	if(bf) bf.onclick = function(){ this.disabled = true; this.value = "Instalando…"; PF.pedir(this, "panelkasa_grabffmpeg", "kasa.json", D ? D.ts : 0, pinta, 120); };
 	var cs = j.cams || [];
-	PF.id("cams").innerHTML = cs.length ? ('<b>Cámaras encontradas</b> (pulsa para rellenar el formulario): ' + cs.map(function(c){
+	PF.id("cams").innerHTML = cs.length ? ('<b>Cámaras encontradas</b> (pulsa una para rellenar el formulario):<br>' + cs.map(function(c){
 		var br = RTSP[c.brand] ? c.brand : "onvif";
-		return '<button type="button" class="pf-sw" style="background:#3a6ea5" onclick="usarCam(\'' + br + '\',\'' + c.ip + '\')">' + PF.e(c.ip) + ' · ' + PF.e(c.brand) + (c.name ? " (" + PF.e(c.name) + ")" : "") + '</button>';
-	}).join(" ")) : '<span class="pf-mini">Pulsa «Buscar enchufes y cámaras» para detectar cámaras en la red (puertos 554/2020/8000/88).</span>';
+		var tit = (c.server ? "Server: " + c.server + " · " : "") + "ruta " + (c.path || "?");
+		return '<button type="button" class="pf-sw" style="background:#3a6ea5;margin:2px 0" title="' + PF.e(tit) + '" onclick="usarCam(\'' + br + '\',\'' + c.ip + '\',\'' + (c.path || "") + '\')">' + PF.e(c.ip) + ' · ' + PF.e(c.brand) + (c.name ? " (" + PF.e(c.name) + ")" : "") + ' · ' + PF.e(c.path || "") + '</button>';
+	}).join(" ")) : '<span class="pf-mini">Pulsa «Buscar cámaras en la red» para detectar cámaras por RTSP (Foscam, Hikvision, Reolink, Dahua, Tapo, ONVIF…).</span>';
 }
 function nivelCls(l){ return l === "e" ? "critico" : l === "w" ? "aviso" : "ok"; }
 function pintaLog(j){
@@ -286,10 +288,10 @@ function verRemota(cb){
 	x.send();
 }
 function verNueva(local, remota){ var a = String(local || "0").split("."), b = String(remota || "0").split("."); for(var i = 0; i < 3; i++){ var x = +a[i] || 0, y = +b[i] || 0; if(y > x) return true; if(y < x) return false; } return false; }
-function usarCam(brand, ip){
+function usarCam(brand, ip, path){
 	var m = RTSP[brand] || RTSP.onvif;
 	PF.id("gmarca").value = RTSP[brand] ? brand : "onvif";
-	PF.id("gip").value = ip; PF.id("gport").value = m[0]; PF.id("gpath").value = m[1];
+	PF.id("gip").value = ip; PF.id("gport").value = m[0]; PF.id("gpath").value = (path && path !== "/") ? path : m[1];
 	if(!PF.id("gnom").value) PF.id("gnom").value = (brand === "onvif" ? "cam" : brand) + ip.split(".").pop();
 	PF.id("guser").focus();
 	PF.id("pf_msg").textContent = "Cámara " + ip + " cargada: pon usuario y clave y pulsa «Añadir cámara».";
@@ -318,6 +320,7 @@ function inicio(){
 	PF.id("b_prog").onclick = function(){ var i = PF.id("pgdev").value, h = PF.id("pgh").value.replace(":", ""), a = PF.id("pgacc").value; if(i === "" || !/^\d{4}$/.test(h)){ PF.id("pf_msg").textContent = "Elige enchufe y hora."; return; } PF.pedir(this, "panelkasa_prog_" + i + "_" + h + "_" + a, "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_wd").onclick = function(){ var i = PF.id("wddev").value, host = PF.id("wdhost").value.replace(/\s/g, ""); if(i === "" || !esIP(host)){ PF.id("pf_msg").textContent = "Elige enchufe y host válido."; return; } PF.pedir(this, "panelkasa_wd_" + i + "_" + ipev(host), "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_logclr").onclick = function(){ PF.pedir(this, "panelkasa_loglimpiar", "kasa.json", D ? D.ts : 0, pinta); };
+	PF.id("b_camscan").onclick = function(){ PF.id("pf_msg").textContent = "Buscando cámaras por RTSP en la red… (puede tardar un minuto)"; PF.pedir(this, "panelkasa_buscarcam", "kasa.json", D ? D.ts : 0, pinta, 150); };
 	PF.id("gmarca").onchange = function(){ var m = RTSP[this.value]; if(m){ PF.id("gport").value = m[0]; PF.id("gpath").value = m[1]; } };
 	PF.id("b_gadd").onclick = function(){
 		var nm = PF.id("gnom").value.replace(/[^A-Za-z0-9_.-]/g, ""), ip = PF.id("gip").value.replace(/\s/g, "");
