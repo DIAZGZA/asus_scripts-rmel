@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.3.1"
+VERSION="0.4.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -145,6 +145,56 @@ t_cam_set() {
 	log "tapo cam $ip $2 $3"
 }
 
+# ---------- grabacion RTSP -> USB (estilo NVR, con ffmpeg) ----------
+GRABF=$DIR/grab        # tag|rtsp_url|segsecs|keepdays|on
+FFMPEG=$(which ffmpeg 2>/dev/null); [ -x "$FFMPEG" ] || FFMPEG=/opt/bin/ffmpeg
+usb_base() { df 2>/dev/null | awk '/^\/dev\/sd/{print $NF; exit}'; }
+rec_base() { b=$(usb_base); [ -n "$b" ] && echo "$b/panelkasa-rec"; }
+g_pid()   { echo "$TMP/grab.$1.pid"; }
+g_run()   { p=$(cat "$(g_pid "$1")" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+g_line()  { grep -m1 "^$1|" "$GRABF" 2>/dev/null; }
+g_tagat() { sed -n "$(( $1 + 1 ))p" "$GRABF" 2>/dev/null | cut -d'|' -f1; }
+grab_start() {
+	tag="$1"; ln=$(g_line "$tag"); [ -n "$ln" ] || return 1
+	g_run "$tag" && return 0
+	url=$(echo "$ln" | cut -d'|' -f2); seg=$(num "$(echo "$ln" | cut -d'|' -f3)" 600)
+	rb=$(rec_base); [ -n "$rb" ] || { log "grab: sin USB"; return 1; }
+	[ -x "$FFMPEG" ] || { log "grab: sin ffmpeg"; return 1; }
+	dir="$rb/$tag"; mkdir -p "$dir"
+	nohup "$FFMPEG" -nostdin -loglevel error -rtsp_transport tcp -i "$url" \
+		-c copy -f segment -segment_time "$seg" -reset_timestamps 1 -strftime 1 \
+		"$dir/${tag}_%Y%m%d_%H%M%S.mp4" >/dev/null 2>"$dir/ffmpeg.log" &
+	echo $! > "$(g_pid "$tag")"; log "grab start $tag"
+}
+grab_stop() {
+	tag="$1"; p=$(cat "$(g_pid "$1")" 2>/dev/null)
+	[ -n "$p" ] && kill "$p" 2>/dev/null
+	rm -f "$(g_pid "$1")"; log "grab stop $tag"
+}
+grab_prune() {
+	tag="$1"; keep=$(num "$(g_line "$tag" | cut -d'|' -f4)" 7); rb=$(rec_base)
+	[ -n "$rb" ] && [ "$keep" -gt 0 ] 2>/dev/null && find "$rb/$tag" -name "${tag}_*.mp4" -mtime +"$keep" -delete 2>/dev/null
+}
+grab_seton() { awk -F'|' -v t="$1" -v v="$2" 'BEGIN{OFS="|"} $1==t{$5=v} {print}' "$GRABF" > "$GRABF.t" 2>/dev/null && mv "$GRABF.t" "$GRABF"; chmod 600 "$GRABF" 2>/dev/null; }
+grabcfg() {
+	tag=$(echo "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"
+	[ -n "$tag" ] && [ -n "$url" ] || { echo "Uso: panel-kasa grabcfg <nombre> <rtsp://usuario:clave@ip:554/stream1> [seg] [dias]"; return 1; }
+	on=0; old=$(g_line "$tag"); [ -n "$old" ] && on=$(echo "$old" | cut -d'|' -f5)
+	[ -f "$GRABF" ] && { grep -v "^$tag|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF"; }
+	echo "$tag|$url|$seg|$keep|${on:-0}" >> "$GRABF"; chmod 600 "$GRABF"
+	echo "Grabacion '$tag' configurada ($seg s/segmento, $keep dias). Iniciala en el panel o con: $YO grabon $tag"
+}
+grabon()  { [ -f "$GRABF" ] && grab_seton "$1" 1; grab_start "$1"; }
+graboff() { [ -f "$GRABF" ] && grab_seton "$1" 0; grab_stop "$1"; }
+grabdel() { graboff "$1"; grep -v "^$1|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF" 2>/dev/null; }
+grabwatch() {
+	[ -f "$GRABF" ] || return 0
+	while IFS='|' read -r tag url seg keep on; do
+		[ -n "$tag" ] || continue
+		[ "$on" = 1 ] && { g_run "$tag" || grab_start "$tag"; grab_prune "$tag"; }
+	done < "$GRABF"
+}
+
 # ---------- recogida de datos ----------
 datos() {
 	ahora=$(date +%s); EU=$(eur)
@@ -248,10 +298,31 @@ datos() {
 
 	an_json=$(printf '%s' "$AV" | awk -F'#' 'BEGIN{RS="|"} NF>=4{printf "%s{\"n\":\"%s\",\"t\":\"%s\",\"d\":\"%s\",\"a\":\"%s\"}",(c++?",":""),$1,$2,$3,$4}')
 
+	# grabaciones RTSP->USB
+	grab_json=""; usbfree=null; ffok=0; [ -x "$FFMPEG" ] && ffok=1
+	recbase=$(rec_base); ub=$(usb_base)
+	[ -n "$ub" ] && usbfree=$(df -k "$ub" 2>/dev/null | awk 'NR==2{printf "%.1f",$4/1048576}')
+	gi=0
+	if [ -f "$GRABF" ]; then
+	while IFS='|' read -r gtag gurl gseg gkeep gon; do
+		[ -n "$gtag" ] || { gi=$((gi+1)); continue; }
+		grun=0; g_run "$gtag" && grun=1; nseg=0; gsz=0; gult=""
+		if [ -n "$recbase" ] && [ -d "$recbase/$gtag" ]; then
+			nseg=$(ls "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | wc -l)
+			gsz=$(du -sk "$recbase/$gtag" 2>/dev/null | awk '{printf "%.2f",$1/1048576}')
+			gult=$(ls -t "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | head -1); gult=$(basename "$gult" 2>/dev/null)
+		fi
+		murl=$(echo "$gurl" | sed 's#://[^@]*@#://#')
+		grab_json="$grab_json${grab_json:+,}{\"i\":$gi,\"tag\":\"$(esc "$gtag")\",\"url\":\"$(esc "$murl")\",\"on\":${gon:-0},\"run\":$grun,\"seg\":$(num "$gseg" 600),\"keep\":$(num "$gkeep" 7),\"nseg\":$(num "$nseg" 0),\"gb\":${gsz:-0},\"ultimo\":\"$(esc "$gult")\"}"
+		gi=$((gi+1))
+	done < "$GRABF"
+	fi
+
 	publicar kasa.json <<-FIN
-	{"v":"$VERSION","ts":$ahora,"eur":$EU,"tcfg":$tcfg,
+	{"v":"$VERSION","ts":$ahora,"eur":$EU,"tcfg":$tcfg,"ffmpeg":$ffok,"usbfree":${usbfree:-null},
 	"disp":[$disp],
 	"tapo":[$tapo_json],
+	"grab":[$grab_json],
 	"prog":[$prog_json],
 	"wd":[$wd_json],
 	"an":[$an_json],
@@ -340,6 +411,10 @@ evento_web() {
 		tpd_*)      t_cam_set "${ev#tpd_}" ptz down; datos;;
 		tpl_*)      t_cam_set "${ev#tpl_}" ptz left; datos;;
 		tpr_*)      t_cam_set "${ev#tpr_}" ptz right; datos;;
+		grabon_*)   gt=$(g_tagat "${ev#grabon_}"); [ -n "$gt" ] && grabon "$gt"; datos;;
+		graboff_*)  gt=$(g_tagat "${ev#graboff_}"); [ -n "$gt" ] && graboff "$gt"; datos;;
+		grabdel_*)  gt=$(g_tagat "${ev#grabdel_}"); [ -n "$gt" ] && grabdel "$gt"; datos;;
+		grabffmpeg) opkg install ffmpeg >/dev/null 2>&1; datos;;
 		add_*)   dev_add "$(echo "${ev#add_}" | tr '_' '.')"; datos;;
 		del_*)   dev_del "${ev#del_}"; datos;;
 		eur_*)   conf_set EUR "$(echo "${ev#eur_}" | tr '_' '.')"; datos;;
@@ -395,6 +470,7 @@ instalar() {
 	[ -x /usr/bin/nc ] || which nc >/dev/null 2>&1 || opkg install netcat >/dev/null 2>&1
 	[ -f "$CONF" ] || echo "EUR=0.15" > "$CONF"
 	[ -f "$TAPOF" ] || : > "$TAPOF"
+	[ -f "$GRABF" ] || : > "$GRABF"
 	[ -x "$OSSL" ] || which openssl >/dev/null 2>&1 || echo "Aviso: no encuentro openssl; el soporte Tapo lo necesita (en estos routers suele estar en /usr/sbin)."
 	chmod 700 "$YO"; ganchos; arranque
 	mkdir -p /opt/bin 2>/dev/null && ln -sf "$YO" /opt/bin/panel-kasa 2>/dev/null
@@ -402,6 +478,7 @@ instalar() {
 	echo "Primera lectura..."; datos
 	echo "Instalado. Abre la web del router: Administracion (o Addons) > $PESTANA."
 	echo "Para Tapo (hub H200, sensores, enchufes) pon tus credenciales: opcion 3 del menu, o  $YO tapocred admin <clave_de_tu_cuenta_Tapo>"
+	[ -x "$FFMPEG" ] || which ffmpeg >/dev/null 2>&1 || echo "Para grabar camaras Tapo a USB hace falta ffmpeg: instalalo desde el panel (seccion Grabacion) o con  opkg install ffmpeg"
 	en_amtm
 }
 arranque() { montar; cru l | grep -q "#$ID#" || cru a "$ID" "*/2 * * * * $YO cron"; [ -s "$WDF" ] && { cru l | grep -q '#kasawd#' || cru a kasawd "*/2 * * * * $YO wdcheck"; }; :; }
@@ -429,6 +506,7 @@ menu_tapocred() {
 }
 desinstalar() {
 	cru d "$ID"; cru d kasawd
+	[ -f "$GRABF" ] && while IFS='|' read -r gt gr; do [ -n "$gt" ] && grab_stop "$gt"; done < "$GRABF"
 	[ -f "$PROGF" ] && while IFS='|' read -r i h a cid; do [ -n "$cid" ] && cru d "kasa$cid"; done < "$PROGF"
 	quitar_menu; borrar_paginas
 	for f in services-start service-event; do [ -f /jffs/scripts/$f ] && sed -i "/# $ID\$/d" /jffs/scripts/$f; done
@@ -436,7 +514,7 @@ desinstalar() {
 	rm -f "/opt/bin/panel-kasa"; rm -rf "$WEBDIR" "$TMP" "$DIR"
 	echo "Desinstalado."
 }
-cron() { grep -q "\"$PESTANA\"" "$MENU" 2>/dev/null || montar; datos; :; }
+cron() { grep -q "\"$PESTANA\"" "$MENU" 2>/dev/null || montar; datos; grabwatch; :; }
 confirma() { printf '%s [s/N]: ' "$1"; read -r r; case "$r" in [sS]*) return 0;; esac; return 1; }
 pausa() { printf '\nPulsa Intro para seguir '; read -r _; }
 menu() {
@@ -453,5 +531,8 @@ case "$1" in
 	cron) cron;; datos) datos;; evento) evento_web "$2";;
 	set) cli_set "$2" "$3";; cycle) cli_cycle "$2" "$3";; wdcheck) wdcheck;; descubrir|discover) descubrir;;
 	tset) t_cli_set "$2" "$3";; tapocred) tapocred "$2" "$3";;
-	*) echo "$NOMBRE $VERSION"; echo "Uso: panel-kasa [datos|descubrir|set <i> on|off|cycle <i>|tset <i> on|off|tapocred <u> <clave>|actualizar|desinstalar]";;
+	grabcfg) grabcfg "$2" "$3" "$4" "$5";; grabon) grabon "$2";; graboff) graboff "$2";; grabdel) grabdel "$2";; grabwatch) grabwatch;;
+	grablist) [ -f "$GRABF" ] && sed 's/|/   /g' "$GRABF" || echo "(sin grabaciones)";;
+	grabffmpeg) echo "Instalando ffmpeg..."; opkg install ffmpeg;;
+	*) echo "$NOMBRE $VERSION"; echo "Uso: panel-kasa [datos|descubrir|set <i> on|off|cycle <i>|tset <i> on|off|tapocred <u> <clave>|grabcfg <nombre> <rtsp_url> [seg] [dias]|grabon|graboff|grabdel|grablist|actualizar|desinstalar]";;
 esac

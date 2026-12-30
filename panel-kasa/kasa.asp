@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.3.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.4.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -60,6 +60,10 @@
 <div id="tapo"></div>
 <div style="margin-top:8px" class="pf-mini">Añadir Tapo (hub · enchufe · <b>cámara</b>) por IP: <input type="text" id="tipin" size="15" placeholder="192.168.0.217"/> <input type="button" class="button_gen" id="b_tadd" value="Añadir Tapo"/></div>
 <div class="pf-mini" style="margin-top:4px;color:#8fbde8">Las <b>cámaras Tapo</b> (C100/C200/C210/C500…) se añaden igual: pon su IP aquí o pulsa «Buscar enchufes» (escanea el puerto 443). El panel detecta el tipo y mostrará sus controles (privacidad/lente, LED, movimiento, PTZ). El vídeo en vivo va por Home Assistant/ONVIF, no por este panel.</div>
+<h3>Grabación de cámaras a USB <span class="pf-mini" id="usbinfo"></span></h3>
+<div id="grabmsg" class="pf-mini" style="margin-bottom:6px"></div>
+<div id="grab"></div>
+<div class="pf-mini" style="margin-top:6px;color:#8fbde8">Graba el RTSP de una cámara al disco USB del router, por segmentos (estilo NVR), con retención automática y reinicio si se cae. Para añadir una cámara, en la app Tapo crea una «cuenta de dispositivo» (Ajustes → Avanzado) y luego, por SSH en el router:<br><code>panel-kasa grabcfg salon rtsp://usuario:clave@192.168.0.60:554/stream1 600 7</code><br>(600 s por segmento, 7 días de retención). Después usa los botones de aquí para iniciar/parar. Los vídeos quedan en el USB (<code>panelkasa-rec/&lt;nombre&gt;/</code>), accesibles por Samba/USB.</div>
 <h3>Consumo (W)</h3>
 <div class="pf-mini" style="margin-bottom:4px">Enchufe: <select id="selg"></select></div>
 <div id="g"><div class="pf-vacio">Sin datos de consumo todavía.</div></div>
@@ -163,6 +167,22 @@ function pintaTapo(j){
 	}).join("");
 	wireAcc();
 }
+function pintaGrab(j){
+	var g = j.grab || [];
+	PF.id("usbinfo").textContent = (j.usbfree === null || j.usbfree === undefined) ? "" : "USB libre: " + PF.n(j.usbfree, 1) + " GB";
+	PF.id("grabmsg").innerHTML = j.ffmpeg ? "" : '<b style="color:#f5c04a">Falta ffmpeg</b> (necesario para grabar vídeo). <input type="button" class="button_gen" id="b_ffmpeg" value="Instalar ffmpeg"/> <span class="pf-mini">(se descarga de Entware, tarda un poco)</span>';
+	if(!g.length){
+		PF.id("grab").innerHTML = vac("No hay cámaras configuradas para grabar. Añade una por SSH con «panel-kasa grabcfg …» (ver instrucciones abajo).");
+	} else {
+		PF.id("grab").innerHTML = PF.tabla(["Cámara", "Fuente (RTSP)", "Estado", "Segmentos", "Tamaño", "Último", "Acciones"], g.map(function(r){
+			var est = r.run ? PF.pastilla("grabando", "ok") : (r.on ? PF.pastilla("arrancando…", "aviso") : PF.pastilla("parada", "off"));
+			var acc = (r.on ? btn("graboff", r.i, "Parar") : btn("grabon", r.i, "Iniciar")) + btn("grabdel", r.i, "Quitar");
+			return [PF.e(r.tag), { html: '<span class="pf-mini">' + PF.e(r.url) + '</span>' }, { html: est }, PF.n(r.nseg, 0), PF.n(r.gb, 2) + " GB", r.ultimo ? PF.e(r.ultimo) : "–", { html: acc }];
+		}));
+	}
+	var bf = PF.id("b_ffmpeg");
+	if(bf) bf.onclick = function(){ this.disabled = true; this.value = "Instalando…"; PF.pedir(this, "panelkasa_grabffmpeg", "kasa.json", D ? D.ts : 0, pinta, 120); };
+}
 function pinta(j){
 	D = j; var s = j.disp, on = 0, wtot = 0, etot = 0, nem = 0;
 	s.forEach(function(d){ if(d.on) on++; if(d.w !== null && d.w !== undefined) wtot += d.w; if(d.eur_dia !== null && d.eur_dia !== undefined) etot += d.eur_dia; if(d.em) nem++; });
@@ -188,6 +208,7 @@ function pinta(j){
 		return [d ? PF.e(d.alias) : "#" + w.i, PF.e(w.host), { html: btn("wddel", n, "Quitar") }];
 	})) : vac("Sin watchdog.");
 	pintaTapo(j);
+	pintaGrab(j);
 	wireAcc();
 }
 function carga(){ PF.leer("kasa.json", pinta, function(){ if(!D) PF.id("pf_msg").textContent = "Todavía no hay datos. La primera lectura tarda un momento."; }); }
