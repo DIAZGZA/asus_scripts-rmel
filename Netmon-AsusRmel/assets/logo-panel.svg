@@ -1,0 +1,31 @@
+<svg width="580" height="168" viewBox="0 0 580 168" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1f44"/>
+      <stop offset="1" stop-color="#0a1836"/>
+    </linearGradient>
+  </defs>
+
+  <!-- icono: baldosa con ondas de red (colores de los LEDs) + pulso de actividad -->
+  <g>
+    <rect x="18" y="28" width="112" height="112" rx="24" fill="url(#tile)" stroke="#2f8bff" stroke-width="2.2"/>
+    <!-- ondas desde el nodo inferior -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M44 108 a30 30 0 0 1 60 0" stroke="#2ecc40" stroke-width="5.5"/>
+      <path d="M54 115 a20 20 0 0 1 40 0" stroke="#17d1e0" stroke-width="5.5"/>
+      <path d="M64 122 a10 10 0 0 1 20 0" stroke="#1f6fff" stroke-width="5.5"/>
+    </g>
+    <circle cx="74" cy="128" r="5.2" fill="#ffd21f"/>
+    <!-- pulso de monitorizacion -->
+    <polyline points="34,62 50,62 58,44 68,80 78,52 88,62 114,62" fill="none"
+      stroke="#27d07a" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+
+  <!-- marca -->
+  <text x="152" y="80" font-family="Arial, sans-serif" font-weight="bold" font-size="56" fill="#ffffff">NetMon</text>
+  <text x="155" y="107" font-family="Arial, sans-serif" font-size="19" fill="#9fc3ff">Monitor de Red</text>
+  <text x="155" y="131" font-family="Arial, sans-serif" font-size="15.5" fill="#8aa0c0" letter-spacing="0.3">for Entware Add-ons</text>
+
+  <!-- firma -->
+  <text x="566" y="158" text-anchor="end" font-family="Arial, sans-serif" font-size="12.5" fill="#6f86a8" letter-spacing="1">DIAZGZA</text>
+</svg>

@@ -1,12 +1,14 @@
 # Addons para Asuswrt-Merlin
 
-Dos addons independientes que añaden una pestaña a la web del router. Hechos para el ASUS RT-BE88U con Merlin 3006.
+Colección de addons que añaden una pestaña a la web del router ASUS (RT-BE88U con Merlin 3006). Los tres primeros se instalan desde este repo; **YazFi** y **NetMon** son forks propios que se mantienen aquí como catálogo, pero se instalan y auto‑actualizan desde su propio repositorio.
 
 | Carpeta | Pestaña | Para qué sirve |
 | --- | --- | --- |
 | [`panel-estado`](panel-estado) | Panel Estado | CPU, memoria, temperatura, internet, WiFi y puertos. Avisa de anomalías y recomienda mejoras. |
 | [`fibra-gpon`](fibra-gpon) | Fibra GPON | Señal, estado, temperatura y errores del módulo SFP Huawei MA5671A. |
 | [`LocalCa-Letscripts`](LocalCa-Letscripts) | LocalCA | Autoridad de certificación local (cliente mTLS / servidor) + Let's Encrypt por DNS-01 (Dynu) con despliegue a proxy. |
+| [`YazFi-AsusRmel`](YazFi-AsusRmel) | YazFi | Redes de invitados por SSID: subred/DHCP propios, acceso a LAN y a subred remota por VPN/túnel, horario on/off y límite de velocidad. Fork de [jackyaz/YazFi](https://github.com/jackyaz/YazFi) · repo propio: [DIAZGZA/YazFi-AsusRmel](https://github.com/DIAZGZA/YazFi-AsusRmel). |
+| [`Netmon-AsusRmel`](Netmon-AsusRmel) | NetMon | Monitor de interfaces de red del router: puertos, IP, tráfico tx/rx y uptime · repo propio: [DIAZGZA/Netmon-AsusRmel](https://github.com/DIAZGZA/Netmon-AsusRmel). |
 
 > Probados en un entorno simulado. Haz una copia de la configuración del router antes de instalarlos.
 
@@ -30,6 +32,16 @@ LocalCA (requiere Entware montado):
 
 ```sh
 /usr/sbin/curl -fsL "https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/LocalCa-Letscripts/LocalCA" -o /jffs/scripts/LocalCA && chmod 0755 /jffs/scripts/LocalCA && /jffs/scripts/LocalCA install
+```
+
+YazFi y NetMon son forks propios; se instalan y auto‑actualizan desde **su** repositorio (no desde este), por eso usan su raw de GitHub:
+
+```sh
+# YazFi (redes de invitados)
+/usr/sbin/curl -fsL --retry 3 "https://raw.githubusercontent.com/DIAZGZA/YazFi-AsusRmel/master/install/YazFi.sh" -o /jffs/scripts/YazFi && chmod 0755 /jffs/scripts/YazFi && /jffs/scripts/YazFi install
+
+# NetMon (monitor de red)
+/usr/sbin/curl -fsL --retry 3 "https://raw.githubusercontent.com/DIAZGZA/Netmon-AsusRmel/master/install/NetMon" -o /jffs/scripts/NetMon && chmod 0755 /jffs/scripts/NetMon && /jffs/scripts/NetMon install
 ```
 
 ## Usarlos desde amtm

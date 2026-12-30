@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="YazFi">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="78%">
+      <stop offset="0" stop-color="#15397f"/>
+      <stop offset="55%" stop-color="#0a1836"/>
+      <stop offset="100%" stop-color="#05091c"/>
+    </radialGradient>
+    <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c1f4a"/>
+      <stop offset="1" stop-color="#1b3a7e"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eaffff"/>
+      <stop offset="1" stop-color="#2bc4ff"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#bg)"/>
+  <ellipse cx="256" cy="235" rx="150" ry="150" fill="#2170ff" opacity="0.16" filter="url(#glow)"/>
+
+  <!-- WiFi guest waves from the hat tip -->
+  <g fill="none" stroke="url(#cyan)" stroke-width="17" stroke-linecap="round" filter="url(#glow)">
+    <path d="M206.7,104.6 A86,86 0 0 1 305.3,104.6"/>
+    <path d="M221.6,125.8 A60,60 0 0 1 290.4,125.8"/>
+    <path d="M236.5,147.1 A34,34 0 0 1 275.5,147.1"/>
+  </g>
+
+  <!-- Merlin wizard hat -->
+  <g filter="url(#glow)">
+    <ellipse cx="256" cy="360" rx="126" ry="26" fill="url(#hat)" stroke="#35c6ff" stroke-width="3.5"/>
+    <path d="M171,356 C205,295 242,235 256,176 C270,235 307,295 341,356 Z" fill="url(#hat)" stroke="#35c6ff" stroke-width="4"/>
+    <path d="M199,331 C229,345 283,345 313,331 L308,353 C281,365 231,365 204,353 Z" fill="#0a1736" stroke="#35c6ff" stroke-width="2.5"/>
+    <rect x="246" y="333" width="20" height="16" rx="3" fill="none" stroke="#9fe6ff" stroke-width="3"/>
+    <path d="M238,250 l4.5,12.5 12.5,4.5 -12.5,4.5 -4.5,12.5 -4.5,-12.5 -12.5,-4.5 12.5,-4.5 Z" fill="#eaffff"/>
+    <path d="M288,222 l3.5,9.5 9.5,3.5 -9.5,3.5 -3.5,9.5 -3.5,-9.5 -9.5,-3.5 9.5,-3.5 Z" fill="#bfe9ff"/>
+  </g>
+
+  <circle cx="256" cy="176" r="7" fill="#eaffff" filter="url(#glow)"/>
+
+  <!-- magic sparkles -->
+  <g fill="#bfe9ff">
+    <path d="M112,150 l3,8 8,3 -8,3 -3,8 -3,-8 -8,-3 8,-3 Z"/>
+    <path d="M402,178 l2.6,7 7,2.6 -7,2.6 -2.6,7 -2.6,-7 -7,-2.6 7,-2.6 Z"/>
+    <circle cx="138" cy="300" r="3"/>
+    <circle cx="382" cy="318" r="3.4"/>
+    <circle cx="432" cy="248" r="2.5"/>
+    <circle cx="86" cy="232" r="2.5"/>
+  </g>
+</svg>

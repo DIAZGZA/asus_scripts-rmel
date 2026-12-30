@@ -1,0 +1,520 @@
+#!/bin/sh
+
+##############################################################
+##                                                          ##
+##     NetMon - Monitor de Red para ASUSWRT-Merlin          ##
+##        Interfaces, puertos, IP, tx/rx, tiempo            ##
+##                                                          ##
+##          for Entware Add-ons - by DIAZGZA                ##
+##     https://github.com/DIAZGZA/NetMon-AsusRmel           ##
+##                                                          ##
+##############################################################
+
+######     Shell scripting / estilo basado en el ecosistema jackyaz      ######
+
+### Variables ###
+readonly SCRIPT_NAME="NetMon"
+readonly SCRIPT_VERSION="v1.0.0"
+readonly SCRIPT_BRANCH="master"
+readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/Netmon-AsusRmel/$SCRIPT_BRANCH"
+readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
+readonly SCRIPT_WEBPAGE_DIR="$(readlink /www/user)"
+readonly SCRIPT_WEB_DIR="$SCRIPT_WEBPAGE_DIR/$SCRIPT_NAME"
+readonly STATS_FILE="$SCRIPT_DIR/stats.js"
+readonly PORTMAP_FILE="$SCRIPT_DIR/portmap"
+readonly SNAPSHOT_FILE="/tmp/$SCRIPT_NAME.snapshot"
+readonly PID_FILE="/tmp/$SCRIPT_NAME.pid"
+REFRESH_SECS=2
+### ###
+
+### Colores de salida ###
+PASS="\\e[0m"
+BOLD="\\e[1m"
+ERR="\\e[31m"
+WARN="\\e[33m"
+SETTING="\\e[32m"
+CLEARFORMAT="\\e[0m"
+### ###
+
+Print_Output(){
+	if [ "$1" = "true" ]; then
+		printf "${2}${3}${CLEARFORMAT}\\n"
+	fi
+	logger -t "$SCRIPT_NAME" "$(printf "%b" "$3" | sed 's/\\\\e\[[0-9;]*m//g')"
+}
+
+### Deteccion de binarios (busybox del router NO tiene 'command -v' -> usar 'type') ###
+Have_Binary(){
+	type "$1" >/dev/null 2>&1
+}
+
+Create_Dirs(){
+	[ ! -d "$SCRIPT_DIR" ] && mkdir -p "$SCRIPT_DIR"
+	[ ! -d "$SCRIPT_WEB_DIR" ] && mkdir -p "$SCRIPT_WEB_DIR"
+}
+
+Create_Symlinks(){
+	rm -f "$SCRIPT_WEB_DIR/"* 2>/dev/null
+	ln -s "$STATS_FILE" "$SCRIPT_WEB_DIR/stats.js" 2>/dev/null
+	ln -s "$SCRIPT_DIR/detect_version.js" "$SCRIPT_WEB_DIR/detect_version.js" 2>/dev/null
+}
+
+Auto_Startup(){
+	# anade el arranque a /jffs/scripts/services-start de forma idempotente
+	case "$1" in
+		create)
+			if [ -f /jffs/scripts/services-start ]; then
+				STARTUPLINECOUNT=$(grep -c "# $SCRIPT_NAME #" /jffs/scripts/services-start)
+				if [ "$STARTUPLINECOUNT" -gt 0 ]; then
+					sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/services-start
+				fi
+			else
+				echo "#!/bin/sh" > /jffs/scripts/services-start
+			fi
+			echo "/jffs/scripts/$SCRIPT_NAME startup & # $SCRIPT_NAME #" >> /jffs/scripts/services-start
+			chmod 0755 /jffs/scripts/services-start
+		;;
+		delete)
+			if [ -f /jffs/scripts/services-start ]; then
+				sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/services-start
+			fi
+		;;
+	esac
+}
+
+Auto_ServiceEvent(){
+	# engancha en /jffs/scripts/service-event para atender el boton "Buscar actualizaciones"
+	case "$1" in
+		create)
+			if [ -f /jffs/scripts/service-event ]; then
+				if [ "$(grep -c "# $SCRIPT_NAME #" /jffs/scripts/service-event)" -gt 0 ]; then
+					sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/service-event
+				fi
+			else
+				echo "#!/bin/sh" > /jffs/scripts/service-event
+			fi
+			echo "if echo \"\$2\" | /bin/grep -q \"$SCRIPT_NAME\"; then { /jffs/scripts/$SCRIPT_NAME service_event \"\$@\"; } & fi # $SCRIPT_NAME #" >> /jffs/scripts/service-event
+			chmod 0755 /jffs/scripts/service-event
+		;;
+		delete)
+			if [ -f /jffs/scripts/service-event ]; then
+				sed -i "\\~# $SCRIPT_NAME #~d" /jffs/scripts/service-event
+			fi
+		;;
+	esac
+}
+
+# Comprueba la version del repo y escribe detect_version.js (local/servidor/actualizacion)
+Check_Update(){
+	Download_File "$SCRIPT_REPO/version/$SCRIPT_NAME" "/tmp/$SCRIPT_NAME.ver" 2>/dev/null
+	SERVERVER=$(grep -m1 -oE 'v[0-9]{1,3}([.][0-9]{1,3})([.][0-9]{1,3})' "/tmp/$SCRIPT_NAME.ver" 2>/dev/null | head -1)
+	rm -f "/tmp/$SCRIPT_NAME.ver"
+	[ -z "$SERVERVER" ] && SERVERVER="$SCRIPT_VERSION"
+	UPD="none"
+	[ "$SERVERVER" != "$SCRIPT_VERSION" ] && UPD="available"
+	{
+		echo "var verNetMonLocal = \"$SCRIPT_VERSION\";"
+		echo "var verNetMonServer = \"$SERVERVER\";"
+		echo "var verNetMonUpdate = \"$UPD\";"
+	} > "$SCRIPT_DIR/detect_version.js"
+	Print_Output true "Version local=$SCRIPT_VERSION servidor=$SERVERVER ($UPD)" "$SETTING"
+}
+
+### Montaje de la pestana WebUI (compatible con firmware SDN; basado en YazFi/@Martineau) ###
+Get_WebUI_Page(){
+	MyPage="none"
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		page="/www/user/user$i.asp"
+		if [ -f "$page" ] && [ "$(md5sum < "$1")" = "$(md5sum < "$page")" ]; then
+			MyPage="user$i.asp"
+			return
+		elif [ "$MyPage" = "none" ] && [ ! -f "$page" ]; then
+			MyPage="user$i.asp"
+		fi
+	done
+}
+
+Mount_WebUI(){
+	Print_Output true "Montando pestana WebUI de $SCRIPT_NAME" "$SETTING"
+	LOCKFILE=/tmp/addonwebui.lock
+	FD=387
+	eval exec "$FD>$LOCKFILE"
+	flock -x "$FD"
+	Get_WebUI_Page "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	if [ "$MyPage" = "none" ]; then
+		Print_Output true "No se pudo montar la pagina WebUI de $SCRIPT_NAME" "$ERR"
+		flock -u "$FD"
+		return 1
+	fi
+	cp -f "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp" "$SCRIPT_WEBPAGE_DIR/$MyPage"
+	echo "$SCRIPT_NAME" > "$SCRIPT_WEBPAGE_DIR/$(echo "$MyPage" | cut -f1 -d'.').title"
+
+	if [ "$(uname -o)" = "ASUSWRT-Merlin" ]; then
+		if [ ! -f "/tmp/menuTree.js" ]; then
+			cp -f "/www/require/modules/menuTree.js" "/tmp/"
+		fi
+		sed -i "\\~$MyPage~d" /tmp/menuTree.js
+		# ancla SDN: en firmware nuevo el menu usa Guest_network.asp
+		sed -i "/Guest_network.asp/a {url: \"$MyPage\", tabName: \"$SCRIPT_NAME\"}," /tmp/menuTree.js
+		umount /www/require/modules/menuTree.js 2>/dev/null
+		mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+	fi
+	flock -u "$FD"
+	Print_Output true "Pestana WebUI de $SCRIPT_NAME montada como $MyPage" "$PASS"
+}
+
+#############################################
+##          COLECTOR DE DATOS              ##
+#############################################
+
+# Clasifica una interfaz en una categoria + etiqueta amigable
+Iface_Category(){
+	# $1 = nombre de interfaz
+	case "$1" in
+		lo)            echo "sys|Loopback" ;;
+		br0)           echo "lan|LAN (puente)" ;;
+		br*)           echo "lan|Puente $1" ;;
+		eth*)          echo "port|Puerto $1" ;;
+		vlan1)         echo "lan|VLAN LAN ($1)" ;;
+		vlan2|vlan3)   echo "wan|WAN Internet ($1)" ;;
+		vlan6|vlan*)   echo "wan|WAN/IPTV ($1)" ;;
+		wl0*)          echo "wifi|WiFi 2.4GHz ($1)" ;;
+		wl1*)          echo "wifi|WiFi 5GHz ($1)" ;;
+		wl2*)          echo "wifi|WiFi 6GHz ($1)" ;;
+		wl*)           echo "wifi|WiFi ($1)" ;;
+		wg*)           echo "vpn|VPN WireGuard ($1)" ;;
+		tun*)          echo "vpn|VPN ($1)" ;;
+		wds*)          echo "mesh|AiMesh backhaul ($1)" ;;
+		imq*|ifb*)     echo "qos|QoS ($1)" ;;
+		*)             echo "other|$1" ;;
+	esac
+}
+
+# Escapa comillas para JSON
+Json_Escape(){
+	printf '%s' "$1" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g'
+}
+
+# Construye el mapa estatico de puertos fisicos (velocidad maxima, SFP, rol WAN/LAN).
+# Se cachea en $PORTMAP_FILE; ethtool solo se llama aqui (no en cada ciclo del demonio).
+Build_PortMap(){
+	WANIF=$(nvram get wan_ifname | cut -d'.' -f1)
+	: > "$PORTMAP_FILE.tmp"
+	for i in 0 1 2 3 4 5 6 7 8 9 10 11; do
+		IF="eth$i"
+		[ -d "/sys/class/net/$IF" ] || continue
+		MAXB=$(ethtool "$IF" 2>/dev/null | grep -A8 "Supported link modes:" | grep -oE "[0-9]+base" | grep -oE "^[0-9]+" | sort -n | tail -1)
+		[ -z "$MAXB" ] && MAXB=0
+		FIB=$(ethtool "$IF" 2>/dev/null | grep -c "FIBRE")
+		ROLE="lan"
+		[ "$IF" = "$WANIF" ] && ROLE="wan"
+		echo "$IF $ROLE $MAXB $FIB" >> "$PORTMAP_FILE.tmp"
+	done
+	mv -f "$PORTMAP_FILE.tmp" "$PORTMAP_FILE"
+}
+
+# Genera el fichero stats.js. Usa $SNAPSHOT_FILE (muestra previa) para el ritmo tx/rx.
+Collect(){
+	NOW_EPOCH=$(date +%s)
+	NOW_HUMAN=$(date "+%Y-%m-%d %H:%M:%S")
+	UPTIME_SECS=$(cut -d'.' -f1 /proc/uptime)
+	MODEL=$(nvram get productid)
+	FW="$(nvram get buildno)_$(nvram get extendno)"
+
+	# Cache de estado/IPs en una sola pasada
+	LINKINFO="/tmp/$SCRIPT_NAME.link.$$"
+	ADDRINFO="/tmp/$SCRIPT_NAME.addr.$$"
+	# ip -o link nombra las VLAN como "vlan2@eth5" -> quitar "@padre" para casar por nombre,
+	# y ademas guardamos el mapa hijo->padre (vlan2 va sobre eth9, etc.)
+	RAWLINK="/tmp/$SCRIPT_NAME.rawlink.$$"
+	OVERINFO="/tmp/$SCRIPT_NAME.over.$$"
+	ip -o link show > "$RAWLINK" 2>/dev/null
+	sed 's/@[^:]*:/:/' "$RAWLINK" > "$LINKINFO"
+	sed -n 's/^[0-9]*: \([^@]*\)@\([^:]*\):.*/\1 \2/p' "$RAWLINK" > "$OVERINFO"
+	ip -o addr show > "$ADDRINFO" 2>/dev/null
+	# asegura el mapa de puertos
+	[ -f "$PORTMAP_FILE" ] || Build_PortMap
+
+	# Muestra previa para calcular ritmo
+	PREV_EXISTS=0
+	PREV_EPOCH=$NOW_EPOCH
+	if [ -f "$SNAPSHOT_FILE" ]; then
+		PREV_EPOCH=$(head -1 "$SNAPSHOT_FILE")
+		PREV_EXISTS=1
+	fi
+	ELAPSED=$((NOW_EPOCH - PREV_EPOCH))
+	[ "$ELAPSED" -lt 1 ] && ELAPSED=$REFRESH_SECS
+
+	# Nueva muestra: epoch + lineas "iface rxbytes txbytes"
+	{
+		echo "$NOW_EPOCH"
+	} > "$SNAPSHOT_FILE.new"
+
+	FIRST=1
+	{
+		echo "var netmon = {"
+		echo "\"time\":\"$NOW_HUMAN\",\"uptime\":$UPTIME_SECS,\"model\":\"$MODEL\",\"fw\":\"$FW\",\"refresh\":$REFRESH_SECS,\"ver\":\"$SCRIPT_VERSION\","
+		echo "\"ifaces\":["
+
+		# /proc/net/dev: salta 2 cabeceras
+		tail -n +3 /proc/net/dev | while IFS= read -r line; do
+			IFC=$(echo "${line%%:*}" | tr -d ' ')
+			[ -z "$IFC" ] && continue
+			REST="${line#*:}"
+			# shellcheck disable=SC2086
+			set -- $REST
+			RXB=$1; RXP=$2; RXE=$3; RXD=$4; TXB=$9; TXP=${10}; TXE=${11}; TXD=${12}
+
+			# Ritmo a partir de la muestra previa
+			RXR=0; TXR=0
+			if [ "$PREV_EXISTS" = "1" ]; then
+				PREVLINE=$(grep "^$IFC " "$SNAPSHOT_FILE" 2>/dev/null | head -1)
+				if [ -n "$PREVLINE" ]; then
+					PRXB=$(echo "$PREVLINE" | cut -d' ' -f2)
+					PTXB=$(echo "$PREVLINE" | cut -d' ' -f3)
+					DRXB=$((RXB - PRXB)); DTXB=$((TXB - PTXB))
+					[ "$DRXB" -lt 0 ] && DRXB=0
+					[ "$DTXB" -lt 0 ] && DTXB=0
+					RXR=$((DRXB / ELAPSED))
+					TXR=$((DTXB / ELAPSED))
+				fi
+			fi
+			echo "$IFC $RXB $TXB" >> "$SNAPSHOT_FILE.new"
+
+			# Clasificacion
+			CATLABEL=$(Iface_Category "$IFC")
+			CAT="${CATLABEL%%|*}"
+			LABEL="${CATLABEL#*|}"
+
+			# Estado / MTU / MAC / master desde ip -o link
+			LL=$(grep " $IFC:" "$LINKINFO" | head -1)
+			STATE="desconocido"; MTU=""; MAC=""; MASTER=""
+			if [ -n "$LL" ]; then
+				case "$LL" in *"state UP"*) STATE="up";; *"state DOWN"*) STATE="down";; *"NO-CARRIER"*) STATE="sincable";; *"state UNKNOWN"*) STATE="activo";; esac
+				MTU=$(echo "$LL" | sed -n 's/.*mtu \([0-9]*\).*/\1/p')
+				MAC=$(echo "$LL" | sed -n 's/.*link\/ether \([0-9a-f:]*\).*/\1/p')
+				MASTER=$(echo "$LL" | sed -n 's/.*master \([^ ]*\).*/\1/p')
+			fi
+
+			# IPs
+			IPV4=$(grep " $IFC " "$ADDRINFO" | grep "inet " | sed -n 's/.*inet \([0-9./]*\).*/\1/p' | tr '\n' ',' | sed 's/,$//')
+			IPV6=$(grep " $IFC " "$ADDRINFO" | grep "inet6 " | sed -n 's/.*inet6 \([0-9a-f:/]*\).*/\1/p' | grep -v "^fe80" | tr '\n' ',' | sed 's/,$//')
+
+			# SSID si es interfaz WiFi
+			SSID=""
+			case "$IFC" in
+				wl*) SSID=$(nvram get "${IFC}_ssid" 2>/dev/null) ;;
+			esac
+
+			# Sobre que interfaz va (vlan->eth, etc.)
+			OVER=$(grep "^$IFC " "$OVERINFO" 2>/dev/null | head -1 | cut -d' ' -f2)
+
+			# Datos de puerto fisico (barato, via /sys; ethtool ya se uso al cachear)
+			ROLE=""; MAXB=0; FIB=0; CARRIER=""; CURSPD=""; SPEED=""
+			case "$IFC" in
+				eth*)
+					CARRIER=$(cat "/sys/class/net/$IFC/carrier" 2>/dev/null)
+					CURSPD=$(cat "/sys/class/net/$IFC/speed" 2>/dev/null)
+					DUPLEX=$(cat "/sys/class/net/$IFC/duplex" 2>/dev/null)
+					PM=$(grep "^$IFC " "$PORTMAP_FILE" 2>/dev/null | head -1)
+					ROLE=$(echo "$PM" | cut -d' ' -f2)
+					MAXB=$(echo "$PM" | cut -d' ' -f3)
+					FIB=$(echo "$PM" | cut -d' ' -f4)
+					[ -z "$MAXB" ] && MAXB=0
+					[ -z "$FIB" ] && FIB=0
+					if [ "$CARRIER" = "1" ] && [ -n "$CURSPD" ] && [ "$CURSPD" -gt 0 ] 2>/dev/null; then
+						SPEED="${CURSPD}Mb/s ${DUPLEX}"
+					fi
+				;;
+			esac
+
+			SSID_E=$(Json_Escape "$SSID")
+			LABEL_E=$(Json_Escape "$LABEL")
+			SPEED_E=$(Json_Escape "$SPEED")
+
+			[ "$FIRST" = "0" ] && echo ","
+			FIRST=0
+			printf '{"name":"%s","cat":"%s","label":"%s","state":"%s","mtu":"%s","mac":"%s","master":"%s","over":"%s","role":"%s","maxb":%s,"fibre":%s,"carrier":"%s","curspd":"%s","speed":"%s","ssid":"%s","ipv4":"%s","ipv6":"%s","rxb":%s,"txb":%s,"rxp":%s,"txp":%s,"rxe":%s,"txe":%s,"rxd":%s,"txd":%s,"rxr":%s,"txr":%s}' \
+				"$IFC" "$CAT" "$LABEL_E" "$STATE" "$MTU" "$MAC" "$MASTER" "$OVER" "$ROLE" "${MAXB:-0}" "${FIB:-0}" "$CARRIER" "$CURSPD" "$SPEED_E" "$SSID_E" "$IPV4" "$IPV6" \
+				"${RXB:-0}" "${TXB:-0}" "${RXP:-0}" "${TXP:-0}" "${RXE:-0}" "${TXE:-0}" "${RXD:-0}" "${TXD:-0}" "${RXR:-0}" "${TXR:-0}"
+		done
+		echo ""
+		echo "]};"
+	} > "$STATS_FILE.tmp"
+
+	mv -f "$STATS_FILE.tmp" "$STATS_FILE"
+	mv -f "$SNAPSHOT_FILE.new" "$SNAPSHOT_FILE"
+	rm -f "$LINKINFO" "$ADDRINFO" "$RAWLINK" "$OVERINFO"
+}
+
+#############################################
+##               DEMONIO                   ##
+#############################################
+
+Daemon_Loop(){
+	echo $$ > "$PID_FILE"
+	Build_PortMap
+	# primera muestra (sin ritmo)
+	rm -f "$SNAPSHOT_FILE"
+	Collect
+	[ ! -f "$SCRIPT_DIR/detect_version.js" ] && Check_Update
+	CNT=0
+	while [ -f "$PID_FILE" ]; do
+		sleep "$REFRESH_SECS"
+		Collect
+		CNT=$((CNT + 1))
+		# recomprueba version cada ~3h (3h / 2s)
+		if [ "$CNT" -ge 5400 ]; then Check_Update; CNT=0; fi
+	done
+}
+
+Daemon_Start(){
+	Daemon_Stop
+	Print_Output true "Iniciando demonio de $SCRIPT_NAME (muestreo cada ${REFRESH_SECS}s)" "$SETTING"
+	# lanza el bucle en segundo plano
+	/jffs/scripts/"$SCRIPT_NAME" daemonloop >/dev/null 2>&1 &
+}
+
+Daemon_Stop(){
+	if [ -f "$PID_FILE" ]; then
+		OLDPID=$(cat "$PID_FILE")
+		rm -f "$PID_FILE"
+		[ -n "$OLDPID" ] && kill "$OLDPID" 2>/dev/null
+	fi
+	# por si acaso, mata cualquier daemonloop huerfano
+	for p in $(ps w 2>/dev/null | grep "$SCRIPT_NAME daemonloop" | grep -v grep | awk '{print $1}'); do
+		kill "$p" 2>/dev/null
+	done
+}
+
+#############################################
+##          INSTALAR / DESINSTALAR         ##
+#############################################
+
+Install(){
+	Print_Output true "Instalando $SCRIPT_NAME $SCRIPT_VERSION" "$SETTING"
+	Create_Dirs
+	# descarga la pagina WebUI y recursos del repo
+	Download_File "$SCRIPT_REPO/files/${SCRIPT_NAME}_www.asp" "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	Create_Symlinks
+	Auto_Startup create
+	Auto_ServiceEvent create
+	Check_Update
+	Mount_WebUI
+	Daemon_Start
+	Print_Output true "$SCRIPT_NAME instalado. Abre la pestana '$SCRIPT_NAME' en la WebUI del router." "$PASS"
+}
+
+Uninstall(){
+	Print_Output true "Desinstalando $SCRIPT_NAME" "$WARN"
+	Daemon_Stop
+	Auto_Startup delete
+	Auto_ServiceEvent delete
+	# desmonta la pestana
+	Get_WebUI_Page "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+	if [ "$MyPage" != "none" ] && [ -n "$MyPage" ]; then
+		rm -f "$SCRIPT_WEBPAGE_DIR/$MyPage" "$SCRIPT_WEBPAGE_DIR/$(echo "$MyPage" | cut -f1 -d'.').title" 2>/dev/null
+		if [ -f /tmp/menuTree.js ]; then
+			sed -i "\\~$MyPage~d" /tmp/menuTree.js
+			umount /www/require/modules/menuTree.js 2>/dev/null
+			mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+		fi
+	fi
+	rm -rf "$SCRIPT_WEB_DIR" 2>/dev/null
+	rm -rf "$SCRIPT_DIR" 2>/dev/null
+	rm -f "$SNAPSHOT_FILE" "$PID_FILE" 2>/dev/null
+	Print_Output true "$SCRIPT_NAME desinstalado" "$PASS"
+}
+
+Download_File(){
+	/usr/sbin/curl -fsL --retry 3 "$1" -o "$2"
+}
+
+Update(){
+	Print_Output true "Buscando actualizacion de $SCRIPT_NAME" "$SETTING"
+	Download_File "$SCRIPT_REPO/update/$SCRIPT_NAME" "/tmp/$SCRIPT_NAME.new"
+	if [ -f "/tmp/$SCRIPT_NAME.new" ]; then
+		NEWVER=$(grep -m1 'readonly SCRIPT_VERSION=' "/tmp/$SCRIPT_NAME.new" | cut -d'"' -f2)
+		cp -f "/tmp/$SCRIPT_NAME.new" "/jffs/scripts/$SCRIPT_NAME"
+		chmod 0755 "/jffs/scripts/$SCRIPT_NAME"
+		rm -f "/tmp/$SCRIPT_NAME.new"
+		Download_File "$SCRIPT_REPO/files/${SCRIPT_NAME}_www.asp" "$SCRIPT_DIR/${SCRIPT_NAME}_www.asp"
+		{
+			echo "var verNetMonLocal = \"$NEWVER\";"
+			echo "var verNetMonServer = \"$NEWVER\";"
+			echo "var verNetMonUpdate = \"none\";"
+		} > "$SCRIPT_DIR/detect_version.js"
+		Create_Symlinks
+		Mount_WebUI
+		Daemon_Start
+		Print_Output true "$SCRIPT_NAME actualizado a $NEWVER" "$PASS"
+	else
+		Print_Output true "No se pudo descargar la actualizacion" "$ERR"
+	fi
+}
+
+Startup(){
+	Create_Dirs
+	Create_Symlinks
+	Auto_Startup create
+	Auto_ServiceEvent create
+	Check_Update
+	Mount_WebUI
+	Daemon_Start
+}
+
+#############################################
+##                 MAIN                    ##
+#############################################
+
+case "$1" in
+	install)
+		Install
+	;;
+	uninstall)
+		Uninstall
+	;;
+	update)
+		Update
+	;;
+	startup)
+		Startup
+	;;
+	collect)
+		Create_Dirs
+		Collect
+	;;
+	daemonloop)
+		Daemon_Loop
+	;;
+	startdaemon)
+		Daemon_Start
+	;;
+	stopdaemon)
+		Daemon_Stop
+	;;
+	mountui)
+		Mount_WebUI
+	;;
+	service_event)
+		# $2=accion $3=destino (desde el boton del panel via service-event)
+		if [ "$2" = "start" ]; then
+			case "$3" in
+				"${SCRIPT_NAME}checkupdate") Check_Update ;;
+				"${SCRIPT_NAME}doupdate")    Update ;;
+				"$SCRIPT_NAME")              Mount_WebUI ;;
+			esac
+		fi
+	;;
+	checkupdate)
+		Create_Dirs
+		Check_Update
+	;;
+	version)
+		echo "$SCRIPT_NAME $SCRIPT_VERSION"
+	;;
+	*)
+		echo "$SCRIPT_NAME $SCRIPT_VERSION - Monitor de Red para ASUSWRT-Merlin"
+		echo "Uso: $0 {install|uninstall|update|startup|collect|startdaemon|stopdaemon|mountui|version}"
+	;;
+esac
