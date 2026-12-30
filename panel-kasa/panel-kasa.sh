@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.1.1"
+VERSION="0.2.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -18,7 +18,9 @@ AMTM=/jffs/addons/amtm/personalscript.conf
 DEVF=$DIR/devices      # una IP por linea
 PROGF=$DIR/prog        # i|HHMM|on/off|cronid
 WDF=$DIR/wd            # i|host
-CONF=$DIR/kasa.conf    # EUR=...
+CONF=$DIR/kasa.conf    # EUR=...  TAPO_USER=...  TAPO_PASS=...
+TAPOF=$DIR/tapo        # una IP Tapo (firmware camara/hub, HTTPS 443) por linea
+OSSL=$(which openssl 2>/dev/null); [ -x "$OSSL" ] || OSSL=/usr/sbin/openssl
 HISTMAX=500
 umask 077
 mkdir -p "$TMP" "$DIR"
@@ -29,6 +31,8 @@ num() { case "$1" in ''|*[!0-9]*) echo "${2:-0}";; *) echo "$1";; esac; }
 esc() { printf '%s' "$1" | tr '\n\t\r' '   ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
 publicar() { mkdir -p "$WEBDIR"; cat > "$WEBDIR/.$1" && mv "$WEBDIR/.$1" "$WEBDIR/$1"; }
 eur() { e=$(grep -m1 '^EUR=' "$CONF" 2>/dev/null | sed 's/^EUR=//'); case "$e" in ''|*[!0-9.]*) echo "0.15";; *) echo "$e";; esac; }
+tconf() { v=$(grep -m1 "^$1=" "$CONF" 2>/dev/null | sed "s/^$1=//"); [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$2"; }
+conf_set() { k="$1"; v="$2"; t="$CONF.t"; { [ -f "$CONF" ] && grep -v "^$k=" "$CONF" 2>/dev/null; echo "$k=$v"; } > "$t" && mv "$t" "$CONF"; chmod 600 "$CONF" 2>/dev/null; }
 nc_bin() { for n in /usr/bin/nc /bin/nc /opt/bin/nc; do [ -x "$n" ] && { echo "$n"; return; }; done; echo nc; }
 
 # ---------- protocolo Kasa ----------
@@ -77,6 +81,57 @@ wdcheck() {
 	done < "$WDF"
 }
 
+# ---------- protocolo Tapo (SslAesTransport: H200 y firmware camara, HTTPS 443) ----------
+# usuario local = admin (el email de la nube lo rechaza); clave = la de la cuenta Tapo (SHA256).
+t_up()  { tr 'a-f' 'A-F'; }
+t_sh()  { printf '%s' "$1" | $OSSL dgst -sha256 | sed 's/^.*= //' | t_up; }
+t_mh()  { printf '%s' "$1" | $OSSL dgst -md5    | sed 's/^.*= //' | t_up; }
+t_k16() { printf '%s' "$1" | $OSSL dgst -sha256 | sed 's/^.*= //' | cut -c1-32; }
+t_b64d(){ printf '%s' "$1" | $OSSL base64 -d -A 2>/dev/null; }
+t_post(){ curl -sk -m "${3:-6}" -X POST "https://$1" -H 'Content-Type: application/json; charset=UTF-8' -H 'requestByApp: true' -H 'Accept: application/json' -H 'User-Agent: Tapo CameraClient Android' -d "$2" 2>/dev/null; }
+# abre sesion con <ip>; define T_KEY T_IV T_PNH T_SEQ T_URL. 0 ok / 1 sin respuesta / 2 clave / 3 handshake2
+t_login() {
+	tip="$1"; tu=$(tconf TAPO_USER admin); tp=$(tconf TAPO_PASS)
+	T_URL=""; [ -n "$tp" ] || return 1
+	T_SN=""; for user in "$tu" admin; do
+		[ -n "$user" ] || continue
+		T_LN=$($OSSL rand -hex 8 | t_up)
+		r=$(t_post "$tip" "{\"method\":\"login\",\"params\":{\"cnonce\":\"$T_LN\",\"encrypt_type\":\"3\",\"username\":\"$user\"}}")
+		T_SN=$(echo "$r" | sed -n 's/.*"nonce":"\([^"]*\)".*/\1/p')
+		T_DC=$(echo "$r" | sed -n 's/.*"device_confirm":"\([^"]*\)".*/\1/p')
+		[ -n "$T_SN" ] && { T_USER="$user"; break; }
+	done
+	[ -n "$T_SN" ] || return 1
+	ph=$(t_sh "$tp"); if [ "$(t_sh "$T_LN$ph$T_SN")$T_SN$T_LN" = "$T_DC" ]; then T_PH="$ph"
+	else ph=$(t_mh "$tp"); if [ "$(t_sh "$T_LN$ph$T_SN")$T_SN$T_LN" = "$T_DC" ]; then T_PH="$ph"; else return 2; fi; fi
+	dp="$(t_sh "$T_PH$T_LN$T_SN")$T_LN$T_SN"
+	r=$(t_post "$tip" "{\"method\":\"login\",\"params\":{\"cnonce\":\"$T_LN\",\"encrypt_type\":\"3\",\"digest_passwd\":\"$dp\",\"username\":\"$T_USER\"}}")
+	T_STOK=$(echo "$r" | sed -n 's/.*"stok":"\([^"]*\)".*/\1/p')
+	T_SEQ=$(echo "$r" | sed -n 's/.*"start_seq":\([0-9]*\).*/\1/p')
+	[ -n "$T_STOK" ] || return 3
+	hk=$(t_sh "$T_LN$T_PH$T_SN")
+	T_KEY=$(t_k16 "lsk$T_LN$T_SN$hk"); T_IV=$(t_k16 "ivb$T_LN$T_SN$hk")
+	T_PNH=$(t_sh "$T_PH$T_LN"); T_URL="https://$tip/stok=$T_STOK/ds"; return 0
+}
+# envia peticion interna <json> por la sesion abierta y devuelve el json descifrado
+t_cmd() {
+	[ -n "$T_URL" ] || return 1
+	enc=$(printf '%s' "$1" | $OSSL enc -aes-128-cbc -K "$T_KEY" -iv "$T_IV" 2>/dev/null | $OSSL base64 -A)
+	env="{\"method\":\"securePassthrough\",\"params\":{\"request\":\"$enc\"}}"
+	tag=$(t_sh "$T_PNH$env$T_SEQ")
+	resp=$(curl -sk -m 6 -X POST "$T_URL" -H 'Content-Type: application/json; charset=UTF-8' -H 'requestByApp: true' -H 'Accept: application/json' -H 'User-Agent: Tapo CameraClient Android' -H "Seq: $T_SEQ" -H "Tapo_tag: $tag" -d "$env" 2>/dev/null)
+	T_SEQ=$((T_SEQ+1))
+	er=$(echo "$resp" | sed -n 's/.*"response":"\([^"]*\)".*/\1/p')
+	[ -n "$er" ] && t_b64d "$er" | $OSSL enc -d -aes-128-cbc -K "$T_KEY" -iv "$T_IV" 2>/dev/null
+}
+# enciende/apaga un enchufe Tapo (por indice en TAPOF)
+t_cli_set() {
+	ip=$(sed -n "$(( $1 + 1 ))p" "$TAPOF" 2>/dev/null); [ -z "$ip" ] && return
+	t_login "$ip" || return
+	case "$2" in on|1) v=true;; *) v=false;; esac
+	t_cmd "{\"method\":\"set\",\"device_info\":{\"device_on\":$v}}" >/dev/null 2>&1; log "tapo set $ip $2"
+}
+
 # ---------- recogida de datos ----------
 datos() {
 	ahora=$(date +%s); EU=$(eur)
@@ -116,6 +171,46 @@ datos() {
 		idx=$((idx+1))
 	done < "$DEVF"
 
+	# ---- dispositivos Tapo (SslAes: hub H200 + sensores, o enchufe Tapo) ----
+	tapo_json=""; tcfg=0; [ -n "$(tconf TAPO_PASS)" ] && tcfg=1
+	tidx=0
+	if [ -f "$TAPOF" ]; then
+	while IFS= read -r tip; do
+		[ -n "$tip" ] || { tidx=$((tidx+1)); continue; }
+		t_login "$tip"; lr=$?
+		if [ $lr -ne 0 ]; then
+			emsg=$(case $lr in 2) echo "credenciales Tapo incorrectas";; 3) echo "fallo de sesion";; *) [ -z "$(tconf TAPO_PASS)" ] && echo "faltan credenciales Tapo" || echo "sin respuesta";; esac)
+			tapo_json="$tapo_json${tapo_json:+,}{\"i\":$tidx,\"ip\":\"$(esc "$tip")\",\"online\":0,\"alias\":\"$(esc "$tip")\",\"err\":\"$(esc "$emsg")\"}"
+			[ $lr -eq 2 ] && AV="$AV${AV:+|}aviso#Tapo $tip: credenciales#El usuario o la clave Tapo no son correctos#Configuralos en el router (menu del addon, opcion Tapo)."
+			tidx=$((tidx+1)); continue
+		fi
+		di=$(t_cmd '{"method":"get","device_info":{"name":["basic_info"]}}')
+		alias=$(js "$di" device_alias); [ -n "$alias" ] || alias=$tip
+		modelo=$(js "$di" device_model); dtype=$(js "$di" device_type)
+		don=$(echo "$di" | sed -n 's/.*"device_on":\(true\|false\).*/\1/p' | head -n1)
+		case "$don" in true) don=1;; false) don=0;; *) don=null;; esac
+		eshub=0; case "$dtype" in *HUB*) eshub=1;; esac
+		hijos=""
+		if [ $eshub = 1 ]; then
+			cl=$(t_cmd '{"method":"getChildDeviceList","params":{"childControl":{"start_index":0}}}')
+			lista=$(echo "$cl" | sed -n 's/.*"child_device_list":\[\(.*\)\],"sum".*/\1/p')
+			[ -z "$lista" ] && lista=$(echo "$cl" | sed -n 's/.*"child_device_list":\[\(.*\)\]}.*/\1/p')
+			hijos=$(echo "$lista" | sed 's/},{/}\n{/g' | while IFS= read -r ch; do
+				[ -n "$ch" ] || continue
+				cn=$(js "$ch" nickname); cn=$(t_b64d "$cn"); [ -n "$cn" ] || cn=$(js "$ch" model)
+				cm=$(js "$ch" model); cc=$(js "$ch" category); cs=$(js "$ch" status)
+				ct=$(jn "$ch" current_temp); chu=$(jn "$ch" current_humidity); cb=$(jn "$ch" battery_percentage)
+				clow=$(echo "$ch" | sed -n 's/.*"at_low_battery":\(true\|false\).*/\1/p' | head -n1); [ "$clow" = true ] && clow=1 || clow=0
+				printf ',{"n":"%s","m":"%s","cat":"%s","st":"%s","bat":%s,"low":%s,"temp":%s,"hum":%s}' \
+					"$(esc "$cn")" "$(esc "$cm")" "$(esc "$cc")" "$(esc "$cs")" "${cb:-null}" "$clow" "${ct:-null}" "${chu:-null}"
+			done)
+			hijos=$(printf '%s' "$hijos" | sed 's/^,//')
+		fi
+		tapo_json="$tapo_json${tapo_json:+,}{\"i\":$tidx,\"ip\":\"$(esc "$tip")\",\"online\":1,\"alias\":\"$(esc "$alias")\",\"modelo\":\"$(esc "$modelo")\",\"tipo\":\"$(esc "$dtype")\",\"hub\":$eshub,\"on\":${don:-null},\"hijos\":[$hijos]}"
+		tidx=$((tidx+1))
+	done < "$TAPOF"
+	fi
+
 	# historico combinado {"i":[[ts,w],...]}
 	hist="{"; first=1
 	for f in "$DIR"/h*.csv; do
@@ -133,8 +228,9 @@ datos() {
 	an_json=$(printf '%s' "$AV" | awk -F'#' 'BEGIN{RS="|"} NF>=4{printf "%s{\"n\":\"%s\",\"t\":\"%s\",\"d\":\"%s\",\"a\":\"%s\"}",(c++?",":""),$1,$2,$3,$4}')
 
 	publicar kasa.json <<-FIN
-	{"v":"$VERSION","ts":$ahora,"eur":$EU,
+	{"v":"$VERSION","ts":$ahora,"eur":$EU,"tcfg":$tcfg,
 	"disp":[$disp],
+	"tapo":[$tapo_json],
 	"prog":[$prog_json],
 	"wd":[$wd_json],
 	"an":[$an_json],
@@ -162,8 +258,28 @@ descubrir() {
 		# confirma que es Kasa
 		[ -n "$(k_sysinfo "$ip")" ] && { echo "$ip" >> "$DEVF"; nuevos=$((nuevos+1)); log "descubierto $ip"; }
 	done < "$TMP/found"
+
+	# --- Tapo (firmware camara/hub, HTTPS 443) ---
+	[ -f "$TAPOF" ] || : > "$TAPOF"
+	: > "$TMP/tfound"
+	if which nmap >/dev/null 2>&1; then
+		nmap -p 443 --open -n "$red" 2>/dev/null | awk '/report for/{ip=$NF; gsub(/[()]/,"",ip)} /443.*open/{print ip}' >> "$TMP/tfound"
+	fi
+	for L in /var/lib/misc/dnsmasq.leases /tmp/dnsmasq.leases; do
+		[ -f "$L" ] && awk 'tolower($4) ~ /tapo|hub|sensor|^h[12]0|^t[13][0-9][05]|^p1[01]|^l[59][0-9]|^c[1-9][0-9][0-9]/{print $3}' "$L" >> "$TMP/tfound"
+	done
+	sort -u "$TMP/tfound" 2>/dev/null -o "$TMP/tfound"
+	tnuevos=0
+	while read -r ip; do
+		[ -n "$ip" ] || continue
+		grep -qxF "$ip" "$TAPOF" 2>/dev/null && continue
+		grep -qxF "$ip" "$DEVF" 2>/dev/null && continue
+		pr=$(t_post "$ip" '{"method":"login","params":{"cnonce":"0000000000000000","encrypt_type":"3","username":"admin"}}' 4)
+		case "$pr" in *device_confirm*|*-60502*|*-40413*) echo "$ip" >> "$TAPOF"; tnuevos=$((tnuevos+1)); log "tapo descubierto $ip";; esac
+	done < "$TMP/tfound"
+
 	publicar accion.json <<-FIN
-	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos enchufe(s) nuevo(s)."}
+	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos Kasa y $tnuevos Tapo nuevo(s)."}
 	FIN
 	datos
 }
@@ -171,6 +287,8 @@ descubrir() {
 # anade/quita dispositivos, horarios y watchdogs
 dev_add() { echo "$1" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return; grep -qxF "$1" "$DEVF" 2>/dev/null || echo "$1" >> "$DEVF"; }
 dev_del() { sed -i "$(( $1 + 1 ))d" "$DEVF" 2>/dev/null; for s in csv; do rm -f "$DIR/h$1.$s"; done; }
+tapo_add() { echo "$1" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return; [ -f "$TAPOF" ] || : > "$TAPOF"; grep -qxF "$1" "$TAPOF" 2>/dev/null || echo "$1" >> "$TAPOF"; }
+tapo_del() { sed -i "$(( $1 + 1 ))d" "$TAPOF" 2>/dev/null; }
 prog_add() { cid="P$(date +%s)$$"; echo "$1|$2|$3|$cid" >> "$PROGF"; h=$(echo "$2"|cut -c1-2); m=$(echo "$2"|cut -c3-4); cru a "kasa$cid" "$m $h * * * $YO set $1 $3"; }
 prog_del() { line=$(sed -n "$(( $1 + 1 ))p" "$PROGF"); cid=$(echo "$line"|cut -d'|' -f4); [ -n "$cid" ] && cru d "kasa$cid"; sed -i "$(( $1 + 1 ))d" "$PROGF" 2>/dev/null; }
 wd_add() { echo "$2" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return; echo "$1|$2" >> "$WDF"; cru l | grep -q '#kasawd#' || cru a kasawd "*/2 * * * * $YO wdcheck"; }
@@ -187,9 +305,13 @@ evento_web() {
 		on_*)    cli_set "${ev#on_}" on; datos;;
 		off_*)   cli_set "${ev#off_}" off; datos;;
 		cycle_*) cli_cycle "${ev#cycle_}" 5; datos;;
+		ton_*)   t_cli_set "${ev#ton_}" on; datos;;
+		toff_*)  t_cli_set "${ev#toff_}" off; datos;;
+		tadd_*)  tapo_add "$(echo "${ev#tadd_}" | tr '_' '.')"; datos;;
+		tdel_*)  tapo_del "${ev#tdel_}"; datos;;
 		add_*)   dev_add "$(echo "${ev#add_}" | tr '_' '.')"; datos;;
 		del_*)   dev_del "${ev#del_}"; datos;;
-		eur_*)   mkdir -p "$DIR"; echo "EUR=$(echo "${ev#eur_}" | tr '_' '.')" > "$CONF"; datos;;
+		eur_*)   conf_set EUR "$(echo "${ev#eur_}" | tr '_' '.')"; datos;;
 		prog_*)  set -- $(echo "${ev#prog_}" | tr '_' ' '); prog_add "$1" "$2" "$3"; datos;;
 		progdel_*) prog_del "${ev#progdel_}"; datos;;
 		wd_*)    rest=${ev#wd_}; i=${rest%%_*}; host=$(echo "${rest#*_}" | tr '_' '.'); wd_add "$i" "$host"; datos;;
@@ -241,11 +363,14 @@ instalar() {
 	[ "$(nv jffs2_scripts)" = 1 ] || { nvram set jffs2_scripts=1; nvram commit; echo "He activado los scripts JFFS."; }
 	[ -x /usr/bin/nc ] || which nc >/dev/null 2>&1 || opkg install netcat >/dev/null 2>&1
 	[ -f "$CONF" ] || echo "EUR=0.15" > "$CONF"
+	[ -f "$TAPOF" ] || : > "$TAPOF"
+	[ -x "$OSSL" ] || which openssl >/dev/null 2>&1 || echo "Aviso: no encuentro openssl; el soporte Tapo lo necesita (en estos routers suele estar en /usr/sbin)."
 	chmod 700 "$YO"; ganchos; arranque
 	mkdir -p /opt/bin 2>/dev/null && ln -sf "$YO" /opt/bin/panel-kasa 2>/dev/null
 	echo "Busco enchufes en la red..."; descubrir >/dev/null 2>&1
 	echo "Primera lectura..."; datos
 	echo "Instalado. Abre la web del router: Administracion (o Addons) > $PESTANA."
+	echo "Para Tapo (hub H200, sensores, enchufes) pon tus credenciales: opcion 3 del menu, o  $YO tapocred admin <clave_de_tu_cuenta_Tapo>"
 	en_amtm
 }
 arranque() { montar; cru l | grep -q "#$ID#" || cru a "$ID" "*/2 * * * * $YO cron"; [ -s "$WDF" ] && { cru l | grep -q '#kasawd#' || cru a kasawd "*/2 * * * * $YO wdcheck"; }; :; }
@@ -257,6 +382,19 @@ buscar() {
 	publicar buscar.json <<-FIN
 	{"ts":$(date +%s),"local":"$(esc "$VERSION")","remoto":"$(esc "$rv")","hay":$hay}
 	FIN
+}
+tapocred() {
+	u="${1:-admin}"; p="$2"
+	[ -n "$p" ] || { echo "Uso: panel-kasa tapocred <usuario> <clave>"; return 1; }
+	conf_set TAPO_USER "$u"; conf_set TAPO_PASS "$p"
+	echo "Credenciales Tapo guardadas (usuario: $u). Clave protegida en $CONF (600)."
+}
+menu_tapocred() {
+	echo "Credenciales de tu cuenta Tapo (se guardan solo en este router, archivo protegido)."
+	echo "El usuario local suele ser 'admin'; la clave es la de tu cuenta Tapo."
+	printf 'Usuario [admin]: '; read -r tu; [ -z "$tu" ] && tu=admin
+	printf 'Clave: '; read -r tp
+	[ -n "$tp" ] && tapocred "$tu" "$tp" || echo "Sin cambios."
 }
 desinstalar() {
 	cru d "$ID"; cru d kasawd
@@ -272,10 +410,10 @@ confirma() { printf '%s [s/N]: ' "$1"; read -r r; case "$r" in [sS]*) return 0;;
 pausa() { printf '\nPulsa Intro para seguir '; read -r _; }
 menu() {
 	while :; do
-		printf '\n== %s %s ==\n 1. Ver estado\n 2. Descubrir enchufes\n 3. Actualizar\n 4. Desinstalar\n e. Salir\nOpcion: ' "$NOMBRE" "$VERSION"
+		printf '\n== %s %s ==\n 1. Ver estado\n 2. Descubrir enchufes y Tapo\n 3. Credenciales Tapo\n 4. Actualizar\n 5. Desinstalar\n e. Salir\nOpcion: ' "$NOMBRE" "$VERSION"
 		read -r o || return 0
-		case "$o" in 1) datos; cat "$WEBDIR/kasa.json" 2>/dev/null; pausa;; 2) descubrir; pausa;; 3) actualizar; pausa;;
-			4) confirma "Desinstalar $NOMBRE?" && { desinstalar; return; };; [eE]) return;; esac
+		case "$o" in 1) datos; cat "$WEBDIR/kasa.json" 2>/dev/null; pausa;; 2) descubrir; pausa;; 3) menu_tapocred; pausa;; 4) actualizar; pausa;;
+			5) confirma "Desinstalar $NOMBRE?" && { desinstalar; return; };; [eE]) return;; esac
 	done
 }
 
@@ -283,5 +421,6 @@ case "$1" in
 	'') menu;; instalar) instalar;; desinstalar) desinstalar;; actualizar) actualizar;; arranque) arranque;;
 	cron) cron;; datos) datos;; evento) evento_web "$2";;
 	set) cli_set "$2" "$3";; cycle) cli_cycle "$2" "$3";; wdcheck) wdcheck;; descubrir|discover) descubrir;;
-	*) echo "$NOMBRE $VERSION"; echo "Uso: panel-kasa [datos|descubrir|set <i> on|off|cycle <i>|actualizar|desinstalar]";;
+	tset) t_cli_set "$2" "$3";; tapocred) tapocred "$2" "$3";;
+	*) echo "$NOMBRE $VERSION"; echo "Uso: panel-kasa [datos|descubrir|set <i> on|off|cycle <i>|tset <i> on|off|tapocred <u> <clave>|actualizar|desinstalar]";;
 esac

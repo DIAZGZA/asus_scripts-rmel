@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="-1"/>
 <link rel="shortcut icon" href="images/favicon.png"/>
-<title>Enchufes Kasa</title>
+<title>Kasa y Tapo</title>
 <link rel="stylesheet" type="text/css" href="index_style.css"/>
 <link rel="stylesheet" type="text/css" href="form_style.css"/>
 <script type="text/javascript" src="/js/jquery.js"></script>
@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.1.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.2.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -33,12 +33,16 @@
 <table width="98%" border="0" align="left" cellpadding="0" cellspacing="0"><tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle"><tr><td bgcolor="#4D595D" valign="top">
 <a class="pf-head" style="margin-top:8px" href="https://github.com/DIAZGZA/asus_scripts-rmel" target="_blank" rel="noopener" title="Abrir el repositorio en GitHub (DIAZGZA/asus_scripts-rmel)">
-<svg width="46" height="46" viewBox="0 0 256 256" aria-hidden="true">
-<circle cx="128" cy="128" r="96" fill="#242c30"/>
-<path d="M128 60 L128 120" fill="none" stroke="#5fc98b" stroke-width="16" stroke-linecap="round"/>
-<path d="M80 94 A64 64 0 1 0 176 94" fill="none" stroke="#7cc4ff" stroke-width="16" stroke-linecap="round"/>
+<svg style="flex:none;width:300px;height:62px" width="300" height="62" viewBox="0 0 300 62" aria-label="Kasa + Tapo, for Asuswrt-Merlin, DIAZGZA">
+<g transform="translate(2,5)">
+<rect width="52" height="52" rx="12" fill="#242c30"/>
+<path d="M26 11 L26 28" fill="none" stroke="#5fc98b" stroke-width="6" stroke-linecap="round"/>
+<path d="M15 19 A14 14 0 1 0 37 19" fill="none" stroke="#7cc4ff" stroke-width="6" stroke-linecap="round"/>
+</g>
+<text x="68" y="30" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="bold" fill="#ffffff">Kasa <tspan fill="#7cc4ff">+ Tapo</tspan></text>
+<text x="69" y="47" font-family="Arial,Helvetica,sans-serif" font-size="12" fill="#8fbde8">enchufes · sensores · consumo &#160;·&#160; for Asuswrt-Merlin</text>
+<text x="298" y="60" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="10" fill="#8a9aa2">DIAZGZA &#8599;</text>
 </svg>
-<span><span class="pf-head-t">Enchufes Kasa</span><span class="pf-head-s">DIAZGZA · asus_scripts-rmel &#8599;</span></span>
 </a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
@@ -49,8 +53,12 @@
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div class="pf-g" id="f"></div>
 <h3>Anomalías</h3><div id="an"></div>
-<h3>Enchufes</h3><div id="tabla"></div>
+<h3>Enchufes Kasa</h3><div id="tabla"></div>
 <div style="margin-top:8px" class="pf-mini">Añadir por IP: <input type="text" id="ipin" size="15" placeholder="192.168.0.50"/> <input type="button" class="button_gen" id="b_add" value="Añadir"/></div>
+<h3>Tapo (hub, sensores y enchufes)</h3>
+<div id="tapocfg" class="pf-q" style="margin-bottom:6px"></div>
+<div id="tapo"></div>
+<div style="margin-top:8px" class="pf-mini">Añadir Tapo por IP: <input type="text" id="tipin" size="15" placeholder="192.168.0.217"/> <input type="button" class="button_gen" id="b_tadd" value="Añadir Tapo"/></div>
 <h3>Consumo (W)</h3>
 <div class="pf-mini" style="margin-bottom:4px">Enchufe: <select id="selg"></select></div>
 <div id="g"><div class="pf-vacio">Sin datos de consumo todavía.</div></div>
@@ -96,10 +104,52 @@ function pintaGrafica(){
 	if(i === "" || !D.hist || !D.hist[i] || D.hist[i].length < 2){ PF.id("g").innerHTML = vac("La gráfica aparece cuando haya dos lecturas de ese enchufe."); return; }
 	PF.grafica("g", D.hist[i], { t: "Potencia", u: "W", d: 0, cero: true, min: 5 });
 }
+function catTapo(c){
+	c = String(c || "");
+	if(/temp.*hmdt|temp.*humid|humid/.test(c)) return "Temperatura y humedad";
+	if(/motion/.test(c)) return "Movimiento";
+	if(/contact/.test(c)) return "Puerta / ventana";
+	if(/water|leak/.test(c)) return "Fuga de agua";
+	if(/button/.test(c)) return "Botón";
+	if(/smoke/.test(c)) return "Humo";
+	if(/plug|switch/.test(c)) return "Enchufe";
+	return c || "Sensor";
+}
+function lecturaTapo(h){
+	var p = [];
+	if(h.temp !== null && h.temp !== undefined) p.push(PF.n(h.temp, 1) + " °C");
+	if(h.hum !== null && h.hum !== undefined) p.push(PF.n(h.hum, 0) + " % HR");
+	return p.length ? p.join("  ·  ") : "–";
+}
+function pintaTapo(j){
+	var t = j.tapo || [];
+	PF.id("tapocfg").innerHTML = j.tcfg ? "" : '<b style="color:#f5c04a">Faltan las credenciales Tapo.</b> Ponlas en el router: menú del addon, opción «Credenciales Tapo» (usuario admin + la clave de tu cuenta Tapo).';
+	if(!t.length){ PF.id("tapo").innerHTML = vac("No hay dispositivos Tapo. Pulsa «Buscar enchufes» o añade una IP (p. ej. el hub H200)."); return; }
+	PF.id("tapo").innerHTML = t.map(function(d){
+		if(!d.online)
+			return '<div class="pf-a aviso"><b class="pf-m">!</b><div><b>' + PF.e(d.alias) + '</b> <span class="pf-mini">' + PF.e(d.ip) + '</span><br>' + PF.e(d.err || "sin respuesta") + ' &nbsp;' + btn("tdel", d.i, "Quitar") + '</div></div>';
+		var head = '<div class="pf-cab" style="margin-top:12px"><div><b>' + PF.e(d.alias) + '</b> <span class="pf-mini">' + PF.e(d.modelo || "") + ' · ' + PF.e(d.ip) + '</span></div>';
+		if(d.hub) head += PF.pastilla((d.hijos ? d.hijos.length : 0) + " sensor(es)", "");
+		else head += (d.on === 1 ? btn("toff", d.i, "Apagar") : d.on === 0 ? btn("ton", d.i, "Encender") : PF.pastilla("—", ""));
+		head += btn("tdel", d.i, "Quitar") + '</div>';
+		var body = "";
+		if(d.hub && d.hijos && d.hijos.length){
+			body = PF.tabla(["Sensor", "Tipo", "Estado", "Lectura", "Batería"], d.hijos.map(function(h){
+				var est = PF.pastilla(h.st === "online" ? "en línea" : "fuera", h.st === "online" ? "ok" : "off");
+				var bat = (h.bat === null || h.bat === undefined) ? "–" : PF.n(h.bat, 0) + " %";
+				var batcell = h.low ? { html: PF.pastilla(bat + " baja", "aviso") } : bat;
+				return [PF.e(h.n), catTapo(h.cat), { html: est }, lecturaTapo(h), batcell];
+			}));
+		} else if(d.hub) body = vac("El hub no reporta sensores todavía.");
+		return head + body;
+	}).join("");
+	wireAcc();
+}
 function pinta(j){
 	D = j; var s = j.disp, on = 0, wtot = 0, etot = 0, nem = 0;
 	s.forEach(function(d){ if(d.on) on++; if(d.w !== null && d.w !== undefined) wtot += d.w; if(d.eur_dia !== null && d.eur_dia !== undefined) etot += d.eur_dia; if(d.em) nem++; });
-	PF.id("c").textContent = "Panel Kasa v" + j.v + "  ·  " + s.length + " enchufe(s)  ·  lectura de las " + PF.hora(j.ts);
+	var ntapo = (j.tapo || []).length;
+	PF.id("c").textContent = "Panel Kasa v" + j.v + "  ·  " + s.length + " Kasa" + (ntapo ? "  ·  " + ntapo + " Tapo" : "") + "  ·  lectura de las " + PF.hora(j.ts);
 	PF.id("f").innerHTML =
 		PF.ficha("Enchufes", s.length, "", "en la lista") +
 		PF.ficha("Encendidos", on + " / " + s.length, "", "relé ON", on ? "ok" : "") +
@@ -119,6 +169,7 @@ function pinta(j){
 		var d = s.filter(function(x){ return x.i == w.i; })[0];
 		return [d ? PF.e(d.alias) : "#" + w.i, PF.e(w.host), { html: btn("wddel", n, "Quitar") }];
 	})) : vac("Sin watchdog.");
+	pintaTapo(j);
 	wireAcc();
 }
 function carga(){ PF.leer("kasa.json", pinta, function(){ if(!D) PF.id("pf_msg").textContent = "Todavía no hay datos. La primera lectura tarda un momento."; }); }
@@ -140,6 +191,7 @@ function inicio(){
 	PF.id("b_upd").onclick = function(){ PF.pedir(this, "panelkasa_buscar", "buscar.json", updTs, pintaUpd); };
 	PF.id("selg").onchange = pintaGrafica;
 	PF.id("b_add").onclick = function(){ var ip = PF.id("ipin").value.replace(/\s/g, ""); if(!esIP(ip)){ PF.id("pf_msg").textContent = "IP no válida."; return; } PF.pedir(this, "panelkasa_add_" + ipev(ip), "kasa.json", D ? D.ts : 0, pinta, 20); };
+	PF.id("b_tadd").onclick = function(){ var ip = PF.id("tipin").value.replace(/\s/g, ""); if(!esIP(ip)){ PF.id("pf_msg").textContent = "IP no válida."; return; } PF.pedir(this, "panelkasa_tadd_" + ipev(ip), "kasa.json", D ? D.ts : 0, pinta, 25); };
 	PF.id("b_eur").onclick = function(){ var v = PF.id("eurin").value.replace(",", "."); if(!/^\d*\.?\d+$/.test(v)){ PF.id("pf_msg").textContent = "Precio no válido."; return; } PF.pedir(this, "panelkasa_eur_" + v.replace(".", "_"), "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_prog").onclick = function(){ var i = PF.id("pgdev").value, h = PF.id("pgh").value.replace(":", ""), a = PF.id("pgacc").value; if(i === "" || !/^\d{4}$/.test(h)){ PF.id("pf_msg").textContent = "Elige enchufe y hora."; return; } PF.pedir(this, "panelkasa_prog_" + i + "_" + h + "_" + a, "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_wd").onclick = function(){ var i = PF.id("wddev").value, host = PF.id("wdhost").value.replace(/\s/g, ""); if(i === "" || !esIP(host)){ PF.id("pf_msg").textContent = "Elige enchufe y host válido."; return; } PF.pedir(this, "panelkasa_wd_" + i + "_" + ipev(host), "kasa.json", D ? D.ts : 0, pinta); };

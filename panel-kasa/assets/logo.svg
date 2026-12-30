@@ -4,8 +4,8 @@
 <path d="M67 26 L67 70" fill="none" stroke="#5fc98b" stroke-width="13" stroke-linecap="round"/>
 <path d="M39 46 A35 35 0 1 0 95 46" fill="none" stroke="#7cc4ff" stroke-width="13" stroke-linecap="round"/>
 </g>
-<text x="178" y="80" font-family="Arial,Helvetica,sans-serif" font-size="56" font-weight="bold" fill="#2b3337">Kasa</text>
-<text x="180" y="110" font-family="Arial,Helvetica,sans-serif" font-size="20" fill="#5a6b73">enchufes · consumo · horarios</text>
-<text x="180" y="140" font-family="Arial,Helvetica,sans-serif" font-size="16" fill="#8a9aa2">for Asuswrt-Merlin</text>
+<text x="178" y="76" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="bold" fill="#2b3337">Kasa <tspan fill="#2f7fc0">+ Tapo</tspan></text>
+<text x="180" y="106" font-family="Arial,Helvetica,sans-serif" font-size="19" fill="#5a6b73">enchufes · sensores · consumo</text>
+<text x="180" y="134" font-family="Arial,Helvetica,sans-serif" font-size="16" fill="#8a9aa2">for Asuswrt-Merlin</text>
 <text x="544" y="162" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="13" fill="#9aa7ae">DIAZGZA</text>
 </svg>
