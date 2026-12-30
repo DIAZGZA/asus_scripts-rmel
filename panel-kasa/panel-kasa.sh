@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.4.0"
+VERSION="0.5.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -183,6 +183,18 @@ grabcfg() {
 	[ -f "$GRABF" ] && { grep -v "^$tag|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF"; }
 	echo "$tag|$url|$seg|$keep|${on:-0}" >> "$GRABF"; chmod 600 "$GRABF"
 	echo "Grabacion '$tag' configurada ($seg s/segmento, $keep dias). Iniciala en el panel o con: $YO grabon $tag"
+}
+grab_add_b64() {   # payload base64url = nombre|rtsp_url|seg|keep (desde el panel web)
+	b=$(echo "$1" | tr '_-' '/+'); case $(( ${#b} % 4 )) in 2) b="$b==";; 3) b="$b=";; esac
+	dec=$("$OSSL" base64 -d -A 2>/dev/null <<EOF
+$b
+EOF
+)
+	[ -n "$dec" ] || { log "grabadd: base64 ilegible"; return 1; }
+	nm=$(echo "$dec" | cut -d'|' -f1); url=$(echo "$dec" | cut -d'|' -f2)
+	sg=$(echo "$dec" | cut -d'|' -f3); kp=$(echo "$dec" | cut -d'|' -f4)
+	[ -n "$nm" ] && [ -n "$url" ] || return 1
+	grabcfg "$nm" "$url" "${sg:-600}" "${kp:-7}" >/dev/null
 }
 grabon()  { [ -f "$GRABF" ] && grab_seton "$1" 1; grab_start "$1"; }
 graboff() { [ -f "$GRABF" ] && grab_seton "$1" 0; grab_stop "$1"; }
@@ -411,6 +423,7 @@ evento_web() {
 		tpd_*)      t_cam_set "${ev#tpd_}" ptz down; datos;;
 		tpl_*)      t_cam_set "${ev#tpl_}" ptz left; datos;;
 		tpr_*)      t_cam_set "${ev#tpr_}" ptz right; datos;;
+		grabadd_*)  grab_add_b64 "${ev#grabadd_}"; datos;;
 		grabon_*)   gt=$(g_tagat "${ev#grabon_}"); [ -n "$gt" ] && grabon "$gt"; datos;;
 		graboff_*)  gt=$(g_tagat "${ev#graboff_}"); [ -n "$gt" ] && graboff "$gt"; datos;;
 		grabdel_*)  gt=$(g_tagat "${ev#grabdel_}"); [ -n "$gt" ] && grabdel "$gt"; datos;;

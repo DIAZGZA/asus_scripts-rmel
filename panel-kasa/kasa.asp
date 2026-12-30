@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.4.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.5.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -63,7 +63,30 @@
 <h3>Grabación de cámaras a USB <span class="pf-mini" id="usbinfo"></span></h3>
 <div id="grabmsg" class="pf-mini" style="margin-bottom:6px"></div>
 <div id="grab"></div>
-<div class="pf-mini" style="margin-top:6px;color:#8fbde8">Graba el RTSP de una cámara al disco USB del router, por segmentos (estilo NVR), con retención automática y reinicio si se cae. Para añadir una cámara, en la app Tapo crea una «cuenta de dispositivo» (Ajustes → Avanzado) y luego, por SSH en el router:<br><code>panel-kasa grabcfg salon rtsp://usuario:clave@192.168.0.60:554/stream1 600 7</code><br>(600 s por segmento, 7 días de retención). Después usa los botones de aquí para iniciar/parar. Los vídeos quedan en el USB (<code>panelkasa-rec/&lt;nombre&gt;/</code>), accesibles por Samba/USB.</div>
+<div class="pf-q" style="margin-top:8px">
+<b>Añadir cámara para grabar</b> <span class="pf-mini">(Foscam, Reolink, Hikvision, Dahua, Tapo, ONVIF/RTSP…)</span><br>
+<div class="pf-mini" style="margin-top:4px;line-height:1.9">
+Marca <select id="gmarca">
+ <option value="onvif">Otra / ONVIF (manual)</option>
+ <option value="foscam">Foscam</option>
+ <option value="reolink">Reolink</option>
+ <option value="hik">Hikvision</option>
+ <option value="dahua">Dahua</option>
+ <option value="amcrest">Amcrest</option>
+ <option value="tapo">Tapo (TP-Link)</option>
+</select>
+&nbsp;Nombre <input type="text" id="gnom" size="8" placeholder="salon"/>
+&nbsp;IP <input type="text" id="gip" size="13" placeholder="192.168.0.60"/>
+&nbsp;Puerto <input type="text" id="gport" size="4" value="554"/>
+&nbsp;Ruta <input type="text" id="gpath" size="16" placeholder="/videoMain"/><br>
+Usuario <input type="text" id="guser" size="8"/>
+&nbsp;Clave <input type="password" id="gpass" size="10"/>
+&nbsp;Segmento(s) <input type="text" id="gseg" size="4" value="600"/>
+&nbsp;Días <input type="text" id="gkeep" size="3" value="7"/>
+&nbsp;<input type="button" class="button_gen" id="b_gadd" value="Añadir cámara"/>
+</div>
+</div>
+<div class="pf-mini" style="margin-top:6px;color:#8fbde8">Graba el RTSP de la cámara al USB del router por segmentos (estilo NVR), con retención automática y reinicio si se cae. Elige la marca (rellena puerto y ruta típicos; puedes editarlos), pon IP y el usuario/clave de la cámara (en Tapo, la «cuenta de dispositivo» de Ajustes → Avanzado). También por SSH: <code>panel-kasa grabcfg salon rtsp://usuario:clave@192.168.0.60:554/stream1 600 7</code>. Los vídeos quedan en el USB (<code>panelkasa-rec/&lt;nombre&gt;/</code>), accesibles por Samba/USB.</div>
 <h3>Consumo (W)</h3>
 <div class="pf-mini" style="margin-bottom:4px">Enchufe: <select id="selg"></select></div>
 <div id="g"><div class="pf-vacio">Sin datos de consumo todavía.</div></div>
@@ -222,6 +245,16 @@ function pintaUpd(j){
 	else { PF.id("upd").innerHTML = "No se ha podido consultar el repositorio (¿sin internet?)."; }
 }
 function esIP(v){ return /^(\d{1,3}\.){3}\d{1,3}$/.test(v); }
+var RTSP = {
+	onvif:   ["554", ""],
+	foscam:  ["554", "/videoMain"],
+	reolink: ["554", "/h264Preview_01_main"],
+	hik:     ["554", "/Streaming/Channels/101"],
+	dahua:   ["554", "/cam/realmonitor?channel=1&subtype=0"],
+	amcrest: ["554", "/cam/realmonitor?channel=1&subtype=0"],
+	tapo:    ["554", "/stream1"]
+};
+function b64url(s){ return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function inicio(){
 	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
 	carga(); setInterval(carga, 20000);
@@ -234,6 +267,18 @@ function inicio(){
 	PF.id("b_eur").onclick = function(){ var v = PF.id("eurin").value.replace(",", "."); if(!/^\d*\.?\d+$/.test(v)){ PF.id("pf_msg").textContent = "Precio no válido."; return; } PF.pedir(this, "panelkasa_eur_" + v.replace(".", "_"), "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_prog").onclick = function(){ var i = PF.id("pgdev").value, h = PF.id("pgh").value.replace(":", ""), a = PF.id("pgacc").value; if(i === "" || !/^\d{4}$/.test(h)){ PF.id("pf_msg").textContent = "Elige enchufe y hora."; return; } PF.pedir(this, "panelkasa_prog_" + i + "_" + h + "_" + a, "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_wd").onclick = function(){ var i = PF.id("wddev").value, host = PF.id("wdhost").value.replace(/\s/g, ""); if(i === "" || !esIP(host)){ PF.id("pf_msg").textContent = "Elige enchufe y host válido."; return; } PF.pedir(this, "panelkasa_wd_" + i + "_" + ipev(host), "kasa.json", D ? D.ts : 0, pinta); };
+	PF.id("gmarca").onchange = function(){ var m = RTSP[this.value]; if(m){ PF.id("gport").value = m[0]; PF.id("gpath").value = m[1]; } };
+	PF.id("b_gadd").onclick = function(){
+		var nm = PF.id("gnom").value.replace(/[^A-Za-z0-9_.-]/g, ""), ip = PF.id("gip").value.replace(/\s/g, "");
+		if(!nm || !esIP(ip)){ PF.id("pf_msg").textContent = "Pon un nombre y una IP válida de la cámara."; return; }
+		var port = PF.id("gport").value.replace(/\D/g, "") || "554";
+		var path = PF.id("gpath").value.trim(); if(path && path.charAt(0) !== "/") path = "/" + path;
+		var u = encodeURIComponent(PF.id("guser").value), p = encodeURIComponent(PF.id("gpass").value);
+		var cred = u ? (u + (p ? ":" + p : "") + "@") : "";
+		var url = "rtsp://" + cred + ip + ":" + port + path;
+		var seg = PF.id("gseg").value.replace(/\D/g, "") || "600", keep = PF.id("gkeep").value.replace(/\D/g, "") || "7";
+		PF.pedir(this, "panelkasa_grabadd_" + b64url(nm + "|" + url + "|" + seg + "|" + keep), "kasa.json", D ? D.ts : 0, pinta, 20);
+	};
 }
 </script>
 </body>
