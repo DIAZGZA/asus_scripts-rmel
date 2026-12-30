@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel Servicios - estado de cron, watchdogs, addons, puertos UI y scripts de evento
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.2.0"
+VERSION="0.2.1"
 NOMBRE="Panel Servicios"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-servicios
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -23,7 +23,7 @@ nv() { nvram get "$1" 2>/dev/null; }
 num() { case "$1" in ''|*[!0-9]*) echo "${2:-0}";; *) echo "$1";; esac; }
 # localiza el ejecutable de un proceso y de donde viene
 bin_de() { for _d in /opt/sbin /opt/bin /usr/sbin /usr/bin /sbin /bin /jffs/scripts; do [ -x "$_d/$1" ] && { echo "$_d/$1"; return; }; done; which "$1" 2>/dev/null; }
-via_de() { case "$1" in /opt/*) echo Entware;; /jffs/*) echo Addon;; "") echo "";; *) echo Firmware;; esac; }
+via_de() { case "$1" in /opt/*|*/entware/*|/tmp/mnt/*) echo Entware;; /jffs/*) echo Addon;; "") echo "";; *) echo Firmware;; esac; }
 # Escapa texto para JSON. "<" se escapa porque la web del router interpreta "<%".
 esc() { printf '%s' "$1" | tr '\n\t\r' '   ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
 escf() { sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }   # para ficheros/tuberias
