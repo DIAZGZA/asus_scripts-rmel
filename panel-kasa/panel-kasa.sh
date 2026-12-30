@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.1.0"
+VERSION="0.1.1"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -29,12 +29,12 @@ num() { case "$1" in ''|*[!0-9]*) echo "${2:-0}";; *) echo "$1";; esac; }
 esc() { printf '%s' "$1" | tr '\n\t\r' '   ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
 publicar() { mkdir -p "$WEBDIR"; cat > "$WEBDIR/.$1" && mv "$WEBDIR/.$1" "$WEBDIR/$1"; }
 eur() { e=$(grep -m1 '^EUR=' "$CONF" 2>/dev/null | sed 's/^EUR=//'); case "$e" in ''|*[!0-9.]*) echo "0.15";; *) echo "$e";; esac; }
-nc_bin() { for n in nc /opt/bin/nc netcat; do command -v "$n" >/dev/null 2>&1 && { echo "$n"; return; }; done; echo nc; }
+nc_bin() { for n in /usr/bin/nc /bin/nc /opt/bin/nc; do [ -x "$n" ] && { echo "$n"; return; }; done; echo nc; }
 
 # ---------- protocolo Kasa ----------
 # frame = 4 bytes big-endian de longitud + cifrado XOR autokey (clave inicial 171)
 k_frame() {
-	printf '%s' "$1" | od -An -v -tu1 | tr ' ' '\n' | grep -E '^[0-9]+$' | awk '
+	printf '%s' "$1" | hexdump -v -e '/1 "%u\n"' | awk '
 		function xor8(a,k,  j,r,ba,bk){ r=0; for(j=128;j>=1;j/=2){ ba=(a>=j); bk=(k>=j); if(ba)a-=j; if(bk)k-=j; if(ba!=bk)r+=j } return r }
 		BEGIN{ key=171; n=0 }
 		{ c=xor8($1,key); key=c; out[n++]=c }
@@ -42,7 +42,7 @@ k_frame() {
 }
 # envia json a <ip>:9999 y devuelve el json descifrado (vacio si no responde)
 k_send() {
-	k_frame "$2" | $(nc_bin) -w "${3:-3}" "$1" 9999 2>/dev/null | od -An -v -tu1 | tr ' ' '\n' | grep -E '^[0-9]+$' | awk '
+	k_frame "$2" | $(nc_bin) -w "${3:-3}" "$1" 9999 2>/dev/null | hexdump -v -e '/1 "%u\n"' | awk '
 		function xor8(a,k,  j,r,ba,bk){ r=0; for(j=128;j>=1;j/=2){ ba=(a>=j); bk=(k>=j); if(ba)a-=j; if(bk)k-=j; if(ba!=bk)r+=j } return r }
 		BEGIN{ key=171; i=0 }
 		{ v[i++]=$1 }
@@ -147,9 +147,14 @@ descubrir() {
 	red=$(ip -4 route show dev br0 2>/dev/null | awk '/\/24/{print $1; exit}')
 	[ -z "$red" ] && red="$(nv lan_ipaddr | sed 's/\.[0-9]*$/.0/')/24"
 	: > "$TMP/found"
-	if command -v nmap >/dev/null 2>&1; then
-		nmap -p 9999 --open -n "$red" 2>/dev/null | awk '/report for/{ip=$NF; gsub(/[()]/,"",ip)} /9999.*open/{print ip}' > "$TMP/found"
+	if which nmap >/dev/null 2>&1; then
+		nmap -p 9999 --open -n "$red" 2>/dev/null | awk '/report for/{ip=$NF; gsub(/[()]/,"",ip)} /9999.*open/{print ip}' >> "$TMP/found"
 	fi
+	# tambien por los leases DHCP con nombre tipico de Kasa (HS1xx, KP1xx, plug, kasa, tapo)
+	for L in /var/lib/misc/dnsmasq.leases /tmp/dnsmasq.leases; do
+		[ -f "$L" ] && awk 'tolower($4) ~ /hs1|kp1|kp2|kp3|plug|kasa|tapo|hs110|hs100/{print $3}' "$L" >> "$TMP/found"
+	done
+	sort -u "$TMP/found" 2>/dev/null -o "$TMP/found"
 	nuevos=0
 	while read -r ip; do
 		[ -n "$ip" ] || continue
@@ -234,7 +239,7 @@ en_amtm() {
 instalar() {
 	nvram get rc_support | grep -q am_addons || { echo "Este firmware no admite addons web."; exit 1; }
 	[ "$(nv jffs2_scripts)" = 1 ] || { nvram set jffs2_scripts=1; nvram commit; echo "He activado los scripts JFFS."; }
-	command -v nc >/dev/null 2>&1 || opkg install netcat >/dev/null 2>&1
+	[ -x /usr/bin/nc ] || which nc >/dev/null 2>&1 || opkg install netcat >/dev/null 2>&1
 	[ -f "$CONF" ] || echo "EUR=0.15" > "$CONF"
 	chmod 700 "$YO"; ganchos; arranque
 	mkdir -p /opt/bin 2>/dev/null && ln -sf "$YO" /opt/bin/panel-kasa 2>/dev/null
