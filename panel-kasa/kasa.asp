@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.2"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -100,7 +100,7 @@ Modo <select id="gmode"><option value="cont">Continua</option><option value="mov
 <div style="margin-top:8px" class="pf-mini">Enchufe <select id="pgdev"></select> a las <input type="time" id="pgh" value="23:00"/> <select id="pgacc"><option value="off">Apagar</option><option value="on">Encender</option></select> <input type="button" class="button_gen" id="b_prog" value="Añadir horario"/></div>
 <h3>Watchdog (reinicia si un host no responde)</h3><div id="wd"></div>
 <div style="margin-top:8px" class="pf-mini">Enchufe <select id="wddev"></select> vigila el host <input type="text" id="wdhost" size="15" placeholder="192.168.0.1"/> <input type="button" class="button_gen" id="b_wd" value="Añadir watchdog"/></div>
-<h3>Registro y avisos <input type="button" class="button_gen" id="b_logclr" value="Limpiar" style="float:right"/></h3>
+<h3>Registro y avisos <input type="button" class="button_gen" id="b_logclr" value="Limpiar" style="float:right"/><input type="button" class="button_gen" id="b_logpdf" value="Descargar PDF" style="float:right;margin-right:6px"/></h3>
 <div id="avisos"></div>
 <div id="logs"></div>
 <div class="pf-mini" style="margin-top:4px;color:#8fbde8">Avisos en vivo (config y estado) y últimos eventos del addon: descubrimientos, encendidos/apagados, grabaciones, fallos de credenciales o de dispositivos (hub, enchufes, cámaras). También en el syslog del router (<code>logger -t panelkasa</code>) y por SSH con <code>panel-kasa verlog</code>.</div>
@@ -212,7 +212,7 @@ function pintaGrab(j){
 			else if(r.on) est = PF.pastilla("arrancando…", "aviso");
 			else est = PF.pastilla("parada", "off");
 			var modo = r.mode === "mov" ? ' <span class="pf-p" style="background:#3a6ea5">movimiento</span>' : '';
-			var acc = (r.on ? btn("graboff", r.i, "Parar") : btn("grabon", r.i, "Iniciar")) + btn("grabdel", r.i, "Quitar");
+			var acc = '<button type="button" class="pf-sw" onclick="editarGrab(' + r.i + ')">Editar</button>' + (r.on ? btn("graboff", r.i, "Parar") : btn("grabon", r.i, "Iniciar")) + btn("grabdel", r.i, "Quitar");
 			return [{ html: PF.e(r.tag) + modo }, { html: '<span class="pf-mini">' + PF.e(r.url) + '</span>' }, { html: est }, PF.n(r.nseg, 0), PF.n(r.gb, 2) + " GB", r.ultimo ? PF.e(r.ultimo) : "–", { html: acc }];
 		}));
 	}
@@ -303,6 +303,32 @@ function usarCam(brand, ip, path){
 	PF.id("guser").focus();
 	PF.id("pf_msg").textContent = "Cámara " + ip + " cargada: pon usuario y clave y pulsa «Añadir cámara».";
 }
+function editarGrab(i){
+	var r = ((D && D.grab) || []).filter(function(x){ return x.i === i; })[0]; if(!r) return;
+	var m = /^rtsp:\/\/([^:\/]+)(?::(\d+))?(\/.*)?$/.exec(r.url || "");
+	PF.id("gmarca").value = "onvif";
+	PF.id("gnom").value = r.tag;
+	PF.id("gip").value = m ? m[1] : ""; PF.id("gport").value = (m && m[2]) ? m[2] : "554"; PF.id("gpath").value = (m && m[3]) ? m[3] : "";
+	PF.id("guser").value = ""; PF.id("gpass").value = "";
+	PF.id("gseg").value = r.seg; PF.id("gkeep").value = r.keep;
+	PF.id("gmode").value = r.mode || "cont"; PF.id("movcfg").style.display = (r.mode === "mov") ? "inline" : "none";
+	if(r.sens) PF.id("gsens").value = r.sens; if(r.clip) PF.id("gclip").value = r.clip;
+	PF.id("pf_msg").textContent = "Editando «" + r.tag + "»: cambia lo que quieras y pulsa «Añadir cámara». Deja usuario y clave en blanco para conservar los actuales.";
+	PF.id("gnom").scrollIntoView();
+}
+function logPDF(){
+	var av = (D && D.avisos) || [], lg = (D && D.logs) || [];
+	var h = '<html><head><meta charset="utf-8"><title>Registro Panel Kasa</title><style>body{font:12px Arial,Helvetica,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 6px;text-align:left;font-size:11px}.e{color:#b00020}.w{color:#9a6a00}</style></head><body>';
+	h += '<h1>Panel Kasa — Registro y avisos</h1><div>Generado: ' + new Date().toLocaleString() + '</div>';
+	h += '<h2>Avisos</h2>';
+	h += av.length ? ('<ul>' + av.map(function(a){ return '<li class="' + (a.l === "e" ? "e" : a.l === "w" ? "w" : "") + '">' + PF.e(a.m) + '</li>'; }).join("") + '</ul>') : '<div>Sin avisos.</div>';
+	h += '<h2>Eventos</h2><table><tr><th>Hora</th><th>Nivel</th><th>Evento</th></tr>';
+	h += lg.map(function(e){ var d = new Date(e.t * 1000); return '<tr><td>' + d.toLocaleString() + '</td><td class="' + (e.l === "e" ? "e" : e.l === "w" ? "w" : "") + '">' + (e.l === "e" ? "ERROR" : e.l === "w" ? "AVISO" : "info") + '</td><td>' + PF.e(e.m) + '</td></tr>'; }).join("");
+	h += '</table></body></html>';
+	var w = window.open("", "_blank");
+	if(!w){ PF.id("pf_msg").textContent = "Permite las ventanas emergentes para generar el PDF."; return; }
+	w.document.write(h); w.document.close(); w.focus(); setTimeout(function(){ w.print(); }, 400);
+}
 function inicio(){
 	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
 	carga(); setInterval(carga, 20000);
@@ -327,6 +353,7 @@ function inicio(){
 	PF.id("b_prog").onclick = function(){ var i = PF.id("pgdev").value, h = PF.id("pgh").value.replace(":", ""), a = PF.id("pgacc").value; if(i === "" || !/^\d{4}$/.test(h)){ PF.id("pf_msg").textContent = "Elige enchufe y hora."; return; } PF.pedir(this, "panelkasa_prog_" + i + "_" + h + "_" + a, "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_wd").onclick = function(){ var i = PF.id("wddev").value, host = PF.id("wdhost").value.replace(/\s/g, ""); if(i === "" || !esIP(host)){ PF.id("pf_msg").textContent = "Elige enchufe y host válido."; return; } PF.pedir(this, "panelkasa_wd_" + i + "_" + ipev(host), "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_logclr").onclick = function(){ PF.pedir(this, "panelkasa_loglimpiar", "kasa.json", D ? D.ts : 0, pinta); };
+	PF.id("b_logpdf").onclick = logPDF;
 	PF.id("b_camscan").onclick = function(){ PF.id("pf_msg").textContent = "Buscando cámaras por RTSP en la red… (puede tardar un minuto)"; PF.pedir(this, "panelkasa_buscarcam", "kasa.json", D ? D.ts : 0, pinta, 150); };
 	PF.id("gmarca").onchange = function(){ var m = RTSP[this.value]; if(m){ PF.id("gport").value = m[0]; PF.id("gpath").value = m[1]; } };
 	PF.id("b_gadd").onclick = function(){

@@ -83,6 +83,10 @@ En la app Tapo crea una **«cuenta de dispositivo»** (Ajustes → Avanzado → 
 
 **Modo movimiento**: en el formulario elige Modo → «Por movimiento» (o CLI: `grabcfg <nombre> <url> <seg> <dias> mov <sensibilidad 0.04-0.15> <clip_s>`). En ese modo el addon sondea el RTSP cada pocos segundos y, al detectar cambio de escena, graba un clip de los segundos indicados (detección por ffmpeg; usa la cámara con `-c copy`, sin recodificar la grabación).
 
+**Editar una cámara**: en la lista de grabación, el botón **«Editar»** carga la cámara en el formulario. Cambia lo que quieras y pulsa «Añadir cámara» (sobrescribe la de ese nombre). Si dejas **usuario y clave en blanco**, se conservan los actuales (el panel no guarda la contraseña, solo está en el router).
+
+**Registro en PDF**: en «Registro y avisos», el botón **«Descargar PDF»** abre una vista imprimible con los avisos y eventos; en el diálogo de impresión elige *Guardar como PDF*.
+
 Requiere **ffmpeg** (Entware) y un **USB** montado en el router. Los vídeos se guardan en `<USB>/panelkasa-rec/<nombre>/` como `.mp4` con fecha/hora; el watchdog (cron cada 2 min) mantiene viva la grabación y borra lo más antiguo pasados los días de retención.
 
 ## Desinstalar

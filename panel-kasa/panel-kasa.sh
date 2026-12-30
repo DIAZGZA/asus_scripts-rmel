@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.1"
+VERSION="0.9.2"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -215,6 +215,11 @@ grabcfg() {
 	tag=$(echo "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"; mode="${5:-cont}"; sens="${6:-0.08}"; clip="${7:-30}"
 	[ -n "$tag" ] && [ -n "$url" ] || { echo "Uso: panel-kasa grabcfg <nombre> <rtsp://usuario:clave@ip:554/stream1> [seg] [dias] [cont|mov] [sens] [clip]"; return 1; }
 	on=0; old=$(g_line "$tag"); [ -n "$old" ] && on=$(echo "$old" | cut -d'|' -f5)
+	# al editar: si la URL nueva no trae credenciales y la anterior si, conservar las de antes
+	case "$url" in
+		rtsp://*@*) ;;
+		rtsp://*) oldcred=$(echo "$old" | cut -d'|' -f2 | sed -n 's#^rtsp://\([^@/]*@\).*#\1#p'); [ -n "$oldcred" ] && url="rtsp://$oldcred$(echo "$url" | sed 's#^rtsp://##')";;
+	esac
 	[ -f "$GRABF" ] && { grep -v "^$tag|" "$GRABF" > "$GRABF.t" 2>/dev/null; mv "$GRABF.t" "$GRABF"; }
 	echo "$tag|$url|$seg|$keep|${on:-0}|$mode|$sens|$clip" >> "$GRABF"; chmod 600 "$GRABF"
 	echo "Grabacion '$tag' configurada (modo $mode, $seg s/segmento, $keep dias). Iniciala en el panel o con: $YO grabon $tag"
@@ -355,7 +360,7 @@ datos() {
 	if [ -f "$GRABF" ]; then
 	while IFS='|' read -r gtag gurl gseg gkeep gon gmode gsens gclip; do
 		[ -n "$gtag" ] || { gi=$((gi+1)); continue; }
-		[ -n "$gmode" ] || gmode=cont
+		[ -n "$gmode" ] || gmode=cont; [ -n "$gsens" ] || gsens=0.08; [ -n "$gclip" ] || gclip=30
 		grun=0; g_run "$gtag" && grun=1; nseg=0; gsz=0; gult=""; gerr=""
 		if [ -n "$recbase" ] && [ -d "$recbase/$gtag" ]; then
 			nseg=$(ls "$recbase/$gtag/${gtag}_"*.mp4 2>/dev/null | wc -l)
@@ -368,7 +373,7 @@ datos() {
 			[ -z "$gerr" ] && [ -f "$recbase/$gtag/ffmpeg.log" ] && gerr=$(tail -n1 "$recbase/$gtag/ffmpeg.log" 2>/dev/null | tr -d '\r' | sed 's/^\[[^]]*\] *//' | cut -c1-140)
 		fi
 		murl=$(echo "$gurl" | sed 's#://[^@]*@#://#')
-		grab_json="$grab_json${grab_json:+,}{\"i\":$gi,\"tag\":\"$(esc "$gtag")\",\"url\":\"$(esc "$murl")\",\"on\":${gon:-0},\"run\":$grun,\"mode\":\"$(esc "$gmode")\",\"seg\":$(num "$gseg" 600),\"keep\":$(num "$gkeep" 7),\"nseg\":$(num "$nseg" 0),\"gb\":${gsz:-0},\"ultimo\":\"$(esc "$gult")\",\"err\":\"$(esc "$gerr")\"}"
+		grab_json="$grab_json${grab_json:+,}{\"i\":$gi,\"tag\":\"$(esc "$gtag")\",\"url\":\"$(esc "$murl")\",\"on\":${gon:-0},\"run\":$grun,\"mode\":\"$(esc "$gmode")\",\"sens\":\"$(esc "$gsens")\",\"clip\":$(num "$gclip" 30),\"seg\":$(num "$gseg" 600),\"keep\":$(num "$gkeep" 7),\"nseg\":$(num "$nseg" 0),\"gb\":${gsz:-0},\"ultimo\":\"$(esc "$gult")\",\"err\":\"$(esc "$gerr")\"}"
 		gi=$((gi+1))
 	done < "$GRABF"
 	fi
