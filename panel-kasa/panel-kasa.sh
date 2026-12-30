@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.6"
+VERSION="0.9.7"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -228,7 +228,7 @@ grab_prune() {
 }
 grab_seton() { awk -F'|' -v t="$1" -v v="$2" 'BEGIN{OFS="|"} $1==t{$5=v} {print}' "$GRABF" > "$GRABF.t" 2>/dev/null && mv "$GRABF.t" "$GRABF"; chmod 600 "$GRABF" 2>/dev/null; }
 grabcfg() {
-	tag=$(echo "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"; mode="${5:-cont}"; sens="${6:-0.08}"; clip="${7:-30}"
+	tag=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '_'); url="$2"; seg="${3:-600}"; keep="${4:-7}"; mode="${5:-cont}"; sens="${6:-0.08}"; clip="${7:-30}"
 	[ -n "$tag" ] && [ -n "$url" ] || { echo "Uso: panel-kasa grabcfg <nombre> <rtsp://usuario:clave@ip:554/stream1> [seg] [dias] [cont|mov] [sens] [clip]"; return 1; }
 	on=0; old=$(g_line "$tag"); [ -n "$old" ] && on=$(echo "$old" | cut -d'|' -f5)
 	# al editar: si la URL nueva no trae credenciales y la anterior si, conservar las de antes
