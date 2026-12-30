@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelservicios/comun.js?v=0.2.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelservicios/comun.js?v=0.3.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -32,8 +32,8 @@
 <td valign="top"><div id="tabMenu" class="submenuBlock"></div>
 <table width="98%" border="0" align="left" cellpadding="0" cellspacing="0"><tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle"><tr><td bgcolor="#4D595D" valign="top">
-<div class="pf-logo" style="margin-top:8px">
-<svg width="40" height="40" viewBox="0 0 256 256" aria-hidden="true">
+<a class="pf-head" style="margin-top:8px" href="https://github.com/DIAZGZA/asus_scripts-rmel" target="_blank" rel="noopener" title="Abrir el repositorio en GitHub (DIAZGZA/asus_scripts-rmel)">
+<svg width="46" height="46" viewBox="0 0 256 256" aria-hidden="true">
 <g fill="#7cc4ff">
 <g transform="rotate(0 128 128)"><rect x="117" y="24" width="22" height="34" rx="5"/></g>
 <g transform="rotate(45 128 128)"><rect x="117" y="24" width="22" height="34" rx="5"/></g>
@@ -48,8 +48,8 @@
 <circle cx="128" cy="128" r="46" fill="#242c30"/>
 <polyline points="88,128 106,128 115,108 127,152 139,104 150,132 168,128" fill="none" stroke="#5fc98b" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>
-<div class="formfonttitle" style="margin:0">Servicios del router</div>
-</div>
+<span><span class="pf-head-t">Servicios del router</span><span class="pf-head-s">DIAZGZA · asus_scripts-rmel &#8599;</span></span>
+</a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
 <div class="pf-cab"><div id="c"></div><input type="button" class="button_gen" id="b_act" value="Refrescar"/><input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/></div>

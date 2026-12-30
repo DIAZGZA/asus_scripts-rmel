@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fibra GPON - supervisión del módulo SFP Huawei MA5671A
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.4"
+VERSION="1.2.0"
 NOMBRE="Fibra GPON"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH

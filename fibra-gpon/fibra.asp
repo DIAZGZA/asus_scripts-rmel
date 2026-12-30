@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/fibragpon/comun.js?v=1.1.2"></script>
+<script type="text/javascript" charset="utf-8" src="/user/fibragpon/comun.js?v=1.2.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -32,7 +32,19 @@
 <td valign="top"><div id="tabMenu" class="submenuBlock"></div>
 <table width="98%" border="0" align="left" cellpadding="0" cellspacing="0"><tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle"><tr><td bgcolor="#4D595D" valign="top">
-<div class="formfonttitle" style="margin-top:8px">Fibra GPON (MA5671A)</div>
+<a class="pf-head" style="margin-top:8px" href="https://github.com/DIAZGZA/asus_scripts-rmel" target="_blank" rel="noopener" title="Abrir el repositorio en GitHub (DIAZGZA/asus_scripts-rmel)">
+<svg width="46" height="46" viewBox="0 0 256 256" aria-hidden="true">
+<circle cx="128" cy="128" r="96" fill="#242c30"/>
+<g stroke="#7cc4ff" stroke-width="13" stroke-linecap="round">
+<line x1="128" y1="54" x2="128" y2="202"/>
+<line x1="54" y1="128" x2="202" y2="128"/>
+<line x1="76" y1="76" x2="180" y2="180"/>
+<line x1="180" y1="76" x2="76" y2="180"/>
+</g>
+<circle cx="128" cy="128" r="24" fill="#5fc98b"/>
+</svg>
+<span><span class="pf-head-t">Fibra GPON (MA5671A)</span><span class="pf-head-s">DIAZGZA · asus_scripts-rmel &#8599;</span></span>
+</a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
 <div class="pf-cab"><div id="c"></div><input type="button" class="button_gen" id="b_act" value="Actualizar"/></div>

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel Servicios - estado de cron, watchdogs, addons, puertos UI y scripts de evento
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.2.1"
+VERSION="0.3.0"
 NOMBRE="Panel Servicios"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-servicios
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH

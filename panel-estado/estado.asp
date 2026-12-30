@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelestado/comun.js?v=1.1.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelestado/comun.js?v=1.2.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -32,7 +32,15 @@
 <td valign="top"><div id="tabMenu" class="submenuBlock"></div>
 <table width="98%" border="0" align="left" cellpadding="0" cellspacing="0"><tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle"><tr><td bgcolor="#4D595D" valign="top">
-<div class="formfonttitle" style="margin-top:8px">Estado del router</div>
+<a class="pf-head" style="margin-top:8px" href="https://github.com/DIAZGZA/asus_scripts-rmel" target="_blank" rel="noopener" title="Abrir el repositorio en GitHub (DIAZGZA/asus_scripts-rmel)">
+<svg width="46" height="46" viewBox="0 0 256 256" aria-hidden="true">
+<circle cx="128" cy="128" r="96" fill="#242c30"/>
+<path d="M58 158 A80 80 0 0 1 198 158" fill="none" stroke="#7cc4ff" stroke-width="16" stroke-linecap="round"/>
+<line x1="128" y1="150" x2="170" y2="104" stroke="#5fc98b" stroke-width="13" stroke-linecap="round"/>
+<circle cx="128" cy="150" r="13" fill="#5fc98b"/>
+</svg>
+<span><span class="pf-head-t">Estado del router</span><span class="pf-head-s">DIAZGZA · asus_scripts-rmel &#8599;</span></span>
+</a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
 <div class="pf-cab"><div id="c"></div><input type="button" class="button_gen" id="b_act" value="Actualizar"/></div>

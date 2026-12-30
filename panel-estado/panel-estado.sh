@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel Estado - estado del router, anomalías y mejoras
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menú (también desde amtm).
-VERSION="1.1.0"
+VERSION="1.2.0"
 NOMBRE="Panel Estado"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-estado
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
