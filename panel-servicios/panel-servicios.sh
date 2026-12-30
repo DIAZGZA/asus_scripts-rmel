@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel Servicios - estado de cron, watchdogs, addons, puertos UI y scripts de evento
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.1.0"
+VERSION="0.1.1"
 NOMBRE="Panel Servicios"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-servicios
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -103,8 +103,9 @@ datos() {
 			n=split(la,a,":"); port=a[n]; addr=la; sub(":"port"$","",addr);
 			if(port=="" || port=="*") next;
 			key=proto" "port; if(seen[key]++) next;
+			gsub(/["\\]/,"",pr); gsub(/["\\]/,"",addr);
 			printf "%s[\"%s\",\"%s\",\"%s\",\"%s\"]",(k++?",":""),proto,port,pr,addr
-		}' | escf)
+		}')
 
 	# ----- SCRIPTS DE EVENTO de Merlin presentes -----
 	scripts_json=""
