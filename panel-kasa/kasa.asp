@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.2.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.3.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -129,8 +129,15 @@ function pintaTapo(j){
 		if(!d.online)
 			return '<div class="pf-a aviso"><b class="pf-m">!</b><div><b>' + PF.e(d.alias) + '</b> <span class="pf-mini">' + PF.e(d.ip) + '</span><br>' + PF.e(d.err || "sin respuesta") + ' &nbsp;' + btn("tdel", d.i, "Quitar") + '</div></div>';
 		var head = '<div class="pf-cab" style="margin-top:12px"><div><b>' + PF.e(d.alias) + '</b> <span class="pf-mini">' + PF.e(d.modelo || "") + ' · ' + PF.e(d.ip) + '</span></div>';
-		if(d.hub) head += PF.pastilla((d.hijos ? d.hijos.length : 0) + " sensor(es)", "");
-		else head += (d.on === 1 ? btn("toff", d.i, "Apagar") : d.on === 0 ? btn("ton", d.i, "Encender") : PF.pastilla("—", ""));
+		if(d.hub){
+			head += PF.pastilla((d.hijos ? d.hijos.length : 0) + " sensor(es)", "");
+		} else if(d.cam){
+			head += (d.priv === "on" ? btn("tprivoff", d.i, "Mostrar vídeo") : btn("tprivon", d.i, "Tapar lente"));
+			head += (d.led === "on" ? btn("tledoff", d.i, "LED off") : btn("tledon", d.i, "LED on"));
+			head += (d.md === "on" ? btn("tmdoff", d.i, "Mov. off") : btn("tmdon", d.i, "Mov. on"));
+		} else {
+			head += (d.on === 1 ? btn("toff", d.i, "Apagar") : d.on === 0 ? btn("ton", d.i, "Encender") : PF.pastilla("—", ""));
+		}
 		head += btn("tdel", d.i, "Quitar") + '</div>';
 		var body = "";
 		if(d.hub && d.hijos && d.hijos.length){
@@ -140,7 +147,17 @@ function pintaTapo(j){
 				var batcell = h.low ? { html: PF.pastilla(bat + " baja", "aviso") } : bat;
 				return [PF.e(h.n), catTapo(h.cat), { html: est }, lecturaTapo(h), batcell];
 			}));
-		} else if(d.hub) body = vac("El hub no reporta sensores todavía.");
+		} else if(d.hub){ body = vac("El hub no reporta sensores todavía."); }
+		else if(d.cam){
+			var onoff = function(v){ return v === "on" ? "activado" : v === "off" ? "desactivado" : "–"; };
+			body = PF.filas([
+				["Privacidad (tapar lente)", d.priv === "on" ? "tapada" : d.priv === "off" ? "abierta" : "–"],
+				["LED", onoff(d.led)],
+				["Detección de movimiento", onoff(d.md)]
+			]);
+			body += '<div class="pf-mini" style="margin-top:6px">Mover (PTZ): ' + btn("tpl", d.i, "◀") + " " + btn("tpu", d.i, "▲") + " " + btn("tpd", d.i, "▼") + " " + btn("tpr", d.i, "▶") + ' &nbsp;<span class="pf-mini">solo cámaras motorizadas</span></div>';
+			body += '<div class="pf-mini" style="margin-top:4px">El vídeo en vivo (RTSP/ONVIF) no se ve en este panel; para verlo usa Home Assistant o un visor.</div>';
+		}
 		return head + body;
 	}).join("");
 	wireAcc();

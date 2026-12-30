@@ -14,7 +14,9 @@ Addon para **Asuswrt-Merlin** (probado en ASUS RT-BE88U) que añade una pestaña
 - **Histórico de consumo + coste** — gráfica de **potencia (W)** por enchufe, **consumo del día (kWh)** leído del propio enchufe y **estimación de gasto en €** con un **€/kWh configurable**.
 - **Reinicio 1-clic + horarios** — botón de power-cycle (apaga unos segundos y enciende, útil para reiniciar módem/ONT/AP) y **programaciones** (encender/apagar a una hora, vía el cron del router).
 - **Watchdog por dispositivo** — vigila un host por ping; si deja de responder, **reinicia automáticamente** el enchufe asociado (idea del `nodemon` de uKasa).
-- **Tapo (hub, sensores y enchufes)** — descubre el hub **H200** y lista **sus sensores hijos** con lectura en vivo: **temperatura/humedad** (T315/T310), **movimiento** (T100), **contacto puerta/ventana** (T110), **fuga de agua** (T300)…, con **estado** y **batería** (avisa de batería baja). Para enchufes Tapo, **encender/apagar**. Alta por IP y descubrimiento en el puerto 443.
+- **Tapo (hub, sensores, enchufes y cámaras)** — descubre el hub **H200** y lista **sus sensores hijos** con lectura en vivo: **temperatura/humedad** (T315/T310), **movimiento** (T100), **contacto puerta/ventana** (T110), **fuga de agua** (T300)…, con **estado** y **batería** (avisa de batería baja). Para enchufes Tapo, **encender/apagar**. Para **cámaras Tapo** (C100/C200/C210/C500…): **privacidad (tapar lente)**, **LED**, **detección de movimiento** y **mover (PTZ)** en las motorizadas. Alta por IP y descubrimiento en el puerto 443.
+
+> El **vídeo en vivo** de las cámaras va por **RTSP (554) / ONVIF (2020)** y requiere crear una **«cuenta de dispositivo»** en la app Tapo; eso se ve mejor en **Home Assistant**, un NVR/Frigate o un visor, no en este panel del router. El panel hace el **control local** (no necesita esa cuenta: usa el login `admin` + clave de cuenta).
 
 Incluye **versión visible** y botón **«Buscar actualización»** (compara con el repositorio y ofrece **Actualizar ahora**).
 

@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.2.0"
+VERSION="0.3.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -131,6 +131,19 @@ t_cli_set() {
 	case "$2" in on|1) v=true;; *) v=false;; esac
 	t_cmd "{\"method\":\"set\",\"device_info\":{\"device_on\":$v}}" >/dev/null 2>&1; log "tapo set $ip $2"
 }
+# control de camara Tapo:  <indice> <priv|led|md> <on|off>   o   <indice> ptz <up|down|left|right>
+t_cam_set() {
+	ip=$(sed -n "$(( $1 + 1 ))p" "$TAPOF" 2>/dev/null); [ -z "$ip" ] && return
+	t_login "$ip" || return
+	case "$2" in
+		priv) t_cmd "{\"method\":\"set\",\"lens_mask\":{\"lens_mask_info\":{\"enabled\":\"$3\"}}}" >/dev/null 2>&1;;
+		led)  t_cmd "{\"method\":\"set\",\"led\":{\"config\":{\"enabled\":\"$3\"}}}" >/dev/null 2>&1;;
+		md)   t_cmd "{\"method\":\"set\",\"motion_detection\":{\"motion_det\":{\"enabled\":\"$3\"}}}" >/dev/null 2>&1;;
+		ptz)  case "$3" in up) xy='"x_coord":"0","y_coord":"15"';; down) xy='"x_coord":"0","y_coord":"-15"';; left) xy='"x_coord":"-15","y_coord":"0"';; right) xy='"x_coord":"15","y_coord":"0"';; *) return;; esac
+		      t_cmd "{\"method\":\"do\",\"motor\":{\"move\":{$xy}}}" >/dev/null 2>&1;;
+	esac
+	log "tapo cam $ip $2 $3"
+}
 
 # ---------- recogida de datos ----------
 datos() {
@@ -190,7 +203,8 @@ datos() {
 		don=$(echo "$di" | sed -n 's/.*"device_on":\(true\|false\).*/\1/p' | head -n1)
 		case "$don" in true) don=1;; false) don=0;; *) don=null;; esac
 		eshub=0; case "$dtype" in *HUB*) eshub=1;; esac
-		hijos=""
+		escam=0; case "$dtype" in *CAMERA*) escam=1;; esac
+		hijos=""; priv=""; ledv=""; mdv=""
 		if [ $eshub = 1 ]; then
 			cl=$(t_cmd '{"method":"getChildDeviceList","params":{"childControl":{"start_index":0}}}')
 			lista=$(echo "$cl" | sed -n 's/.*"child_device_list":\[\(.*\)\],"sum".*/\1/p')
@@ -205,8 +219,15 @@ datos() {
 					"$(esc "$cn")" "$(esc "$cm")" "$(esc "$cc")" "$(esc "$cs")" "${cb:-null}" "$clow" "${ct:-null}" "${chu:-null}"
 			done)
 			hijos=$(printf '%s' "$hijos" | sed 's/^,//')
+		elif [ $escam = 1 ]; then
+			lm=$(t_cmd '{"method":"get","lens_mask":{"name":["lens_mask_info"]}}')
+			priv=$(echo "$lm" | sed -n 's/.*"enabled":"\(on\|off\)".*/\1/p' | head -n1)
+			lc=$(t_cmd '{"method":"get","led":{"name":["config"]}}')
+			ledv=$(echo "$lc" | sed -n 's/.*"enabled":"\(on\|off\)".*/\1/p' | head -n1)
+			mdd=$(t_cmd '{"method":"get","motion_detection":{"name":["motion_det"]}}')
+			mdv=$(echo "$mdd" | sed -n 's/.*"enabled":"\(on\|off\)".*/\1/p' | head -n1)
 		fi
-		tapo_json="$tapo_json${tapo_json:+,}{\"i\":$tidx,\"ip\":\"$(esc "$tip")\",\"online\":1,\"alias\":\"$(esc "$alias")\",\"modelo\":\"$(esc "$modelo")\",\"tipo\":\"$(esc "$dtype")\",\"hub\":$eshub,\"on\":${don:-null},\"hijos\":[$hijos]}"
+		tapo_json="$tapo_json${tapo_json:+,}{\"i\":$tidx,\"ip\":\"$(esc "$tip")\",\"online\":1,\"alias\":\"$(esc "$alias")\",\"modelo\":\"$(esc "$modelo")\",\"tipo\":\"$(esc "$dtype")\",\"hub\":$eshub,\"cam\":$escam,\"on\":${don:-null},\"priv\":\"$(esc "$priv")\",\"led\":\"$(esc "$ledv")\",\"md\":\"$(esc "$mdv")\",\"hijos\":[$hijos]}"
 		tidx=$((tidx+1))
 	done < "$TAPOF"
 	fi
@@ -309,6 +330,16 @@ evento_web() {
 		toff_*)  t_cli_set "${ev#toff_}" off; datos;;
 		tadd_*)  tapo_add "$(echo "${ev#tadd_}" | tr '_' '.')"; datos;;
 		tdel_*)  tapo_del "${ev#tdel_}"; datos;;
+		tprivon_*)  t_cam_set "${ev#tprivon_}" priv on; datos;;
+		tprivoff_*) t_cam_set "${ev#tprivoff_}" priv off; datos;;
+		tledon_*)   t_cam_set "${ev#tledon_}" led on; datos;;
+		tledoff_*)  t_cam_set "${ev#tledoff_}" led off; datos;;
+		tmdon_*)    t_cam_set "${ev#tmdon_}" md on; datos;;
+		tmdoff_*)   t_cam_set "${ev#tmdoff_}" md off; datos;;
+		tpu_*)      t_cam_set "${ev#tpu_}" ptz up; datos;;
+		tpd_*)      t_cam_set "${ev#tpd_}" ptz down; datos;;
+		tpl_*)      t_cam_set "${ev#tpl_}" ptz left; datos;;
+		tpr_*)      t_cam_set "${ev#tpr_}" ptz right; datos;;
 		add_*)   dev_add "$(echo "${ev#add_}" | tr '_' '.')"; datos;;
 		del_*)   dev_del "${ev#del_}"; datos;;
 		eur_*)   conf_set EUR "$(echo "${ev#eur_}" | tr '_' '.')"; datos;;
