@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.9.3"
+VERSION="0.9.4"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -153,7 +153,21 @@ t_cam_set() {
 GRABF=$DIR/grab        # tag|rtsp_url|segsecs|keepdays|on
 CAMF=$DIR/cam          # camaras RTSP/ONVIF descubiertas: ip|nombre|marca|puertos
 FFMPEG=$(which ffmpeg 2>/dev/null); [ -x "$FFMPEG" ] || FFMPEG=/opt/bin/ffmpeg
-usb_base() { df 2>/dev/null | awk '/^\/dev\/sd/{print $NF; exit}'; }
+# Autodetecta el punto de montaje del USB (robusto: no depende del ultimo campo de df,
+# que se parte si el nombre del dispositivo es largo). Busca un campo que sea un
+# punto de montaje bajo /tmp/mnt o /mnt; si falla, escanea esos directorios.
+usb_base() {
+	b=$(df 2>/dev/null | awk '/\/dev\/sd/{for(i=1;i<=NF;i++) if($i ~ /^\/(tmp\/mnt|mnt)\/./){print $i; exit}}')
+	[ -n "$b" ] && [ -d "$b" ] && { echo "$b"; return; }
+	for d in /tmp/mnt/*/ /mnt/*/; do
+		[ -d "$d" ] || continue
+		case "$d" in */defaults/) continue;; esac
+		m="${d%/}"
+		if command -v mountpoint >/dev/null 2>&1; then mountpoint -q "$m" 2>/dev/null && { echo "$m"; return; }
+		elif grep -q " $m " /proc/mounts 2>/dev/null; then echo "$m"; return
+		elif [ -w "$m" ]; then echo "$m"; return; fi
+	done
+}
 rec_base() { b=$(usb_base); [ -n "$b" ] && echo "$b/panelkasa-rec"; }
 g_pid()   { echo "$TMP/grab.$1.pid"; }
 g_run()   { p=$(cat "$(g_pid "$1")" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
