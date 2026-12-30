@@ -81,6 +81,8 @@ En la app Tapo crea una **«cuenta de dispositivo»** (Ajustes → Avanzado → 
 /jffs/addons/panelkasa/panel-kasa.sh loglimpiar      # limpia el registro
 ```
 
+**Modo movimiento**: en el formulario elige Modo → «Por movimiento» (o CLI: `grabcfg <nombre> <url> <seg> <dias> mov <sensibilidad 0.04-0.15> <clip_s>`). En ese modo el addon sondea el RTSP cada pocos segundos y, al detectar cambio de escena, graba un clip de los segundos indicados (detección por ffmpeg; usa la cámara con `-c copy`, sin recodificar la grabación).
+
 Requiere **ffmpeg** (Entware) y un **USB** montado en el router. Los vídeos se guardan en `<USB>/panelkasa-rec/<nombre>/` como `.mp4` con fecha/hora; el watchdog (cron cada 2 min) mantiene viva la grabación y borra lo más antiguo pasados los días de retención.
 
 ## Desinstalar

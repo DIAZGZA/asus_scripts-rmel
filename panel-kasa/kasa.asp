@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.8.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.9.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -84,7 +84,9 @@ Marca <select id="gmarca">
 Usuario <input type="text" id="guser" size="8"/>
 &nbsp;Clave <input type="password" id="gpass" size="10"/>
 &nbsp;Segmento(s) <input type="text" id="gseg" size="4" value="600"/>
-&nbsp;Días <input type="text" id="gkeep" size="3" value="7"/>
+&nbsp;Días <input type="text" id="gkeep" size="3" value="7"/><br>
+Modo <select id="gmode"><option value="cont">Continua</option><option value="mov">Por movimiento</option></select>
+<span id="movcfg" style="display:none">&nbsp;Sensibilidad <select id="gsens"><option value="0.15">Baja</option><option value="0.08" selected="selected">Media</option><option value="0.04">Alta</option></select>&nbsp;Clip(s) <input type="text" id="gclip" size="4" value="30"/></span>
 &nbsp;<input type="button" class="button_gen" id="b_gadd" value="Añadir cámara"/>
 </div>
 </div>
@@ -204,9 +206,14 @@ function pintaGrab(j){
 		PF.id("grab").innerHTML = vac("No hay cámaras configuradas para grabar. Añade una por SSH con «panel-kasa grabcfg …» (ver instrucciones abajo).");
 	} else {
 		PF.id("grab").innerHTML = PF.tabla(["Cámara", "Fuente (RTSP)", "Estado", "Segmentos", "Tamaño", "Último", "Acciones"], g.map(function(r){
-			var est = r.run ? PF.pastilla("grabando", "ok") : (r.on ? PF.pastilla("arrancando…", "aviso") : PF.pastilla("parada", "off"));
+			var est;
+			if(r.run) est = PF.pastilla("grabando", "ok");
+			else if(r.on && r.err) est = PF.pastilla("error", "off") + '<div class="pf-mini" style="color:#ff7b72;max-width:200px">' + PF.e(r.err) + '</div>';
+			else if(r.on) est = PF.pastilla("arrancando…", "aviso");
+			else est = PF.pastilla("parada", "off");
+			var modo = r.mode === "mov" ? ' <span class="pf-p" style="background:#3a6ea5">movimiento</span>' : '';
 			var acc = (r.on ? btn("graboff", r.i, "Parar") : btn("grabon", r.i, "Iniciar")) + btn("grabdel", r.i, "Quitar");
-			return [PF.e(r.tag), { html: '<span class="pf-mini">' + PF.e(r.url) + '</span>' }, { html: est }, PF.n(r.nseg, 0), PF.n(r.gb, 2) + " GB", r.ultimo ? PF.e(r.ultimo) : "–", { html: acc }];
+			return [{ html: PF.e(r.tag) + modo }, { html: '<span class="pf-mini">' + PF.e(r.url) + '</span>' }, { html: est }, PF.n(r.nseg, 0), PF.n(r.gb, 2) + " GB", r.ultimo ? PF.e(r.ultimo) : "–", { html: acc }];
 		}));
 	}
 	var bf = PF.id("b_ffmpeg");
@@ -331,8 +338,10 @@ function inicio(){
 		var cred = u ? (u + (p ? ":" + p : "") + "@") : "";
 		var url = "rtsp://" + cred + ip + ":" + port + path;
 		var seg = PF.id("gseg").value.replace(/\D/g, "") || "600", keep = PF.id("gkeep").value.replace(/\D/g, "") || "7";
-		PF.pedir(this, "panelkasa_grabadd_" + b64url(nm + "|" + url + "|" + seg + "|" + keep), "kasa.json", D ? D.ts : 0, pinta, 20);
+		var mode = PF.id("gmode").value, sens = PF.id("gsens").value, clip = PF.id("gclip").value.replace(/\D/g, "") || "30";
+		PF.pedir(this, "panelkasa_grabadd_" + b64url(nm + "|" + url + "|" + seg + "|" + keep + "|" + mode + "|" + sens + "|" + clip), "kasa.json", D ? D.ts : 0, pinta, 20);
 	};
+	PF.id("gmode").onchange = function(){ PF.id("movcfg").style.display = this.value === "mov" ? "inline" : "none"; };
 }
 </script>
 </body>
