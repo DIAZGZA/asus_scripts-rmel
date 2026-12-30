@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel Servicios - estado de cron, watchdogs, addons, puertos UI y scripts de evento
 # Addon para Asuswrt-Merlin. Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.1.1"
+VERSION="0.2.0"
 NOMBRE="Panel Servicios"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-servicios
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -21,6 +21,9 @@ mkdir -p "$TMP"
 log() { logger -t "$ID" "$*"; }
 nv() { nvram get "$1" 2>/dev/null; }
 num() { case "$1" in ''|*[!0-9]*) echo "${2:-0}";; *) echo "$1";; esac; }
+# localiza el ejecutable de un proceso y de donde viene
+bin_de() { for _d in /opt/sbin /opt/bin /usr/sbin /usr/bin /sbin /bin /jffs/scripts; do [ -x "$_d/$1" ] && { echo "$_d/$1"; return; }; done; which "$1" 2>/dev/null; }
+via_de() { case "$1" in /opt/*) echo Entware;; /jffs/*) echo Addon;; "") echo "";; *) echo Firmware;; esac; }
 # Escapa texto para JSON. "<" se escapa porque la web del router interpreta "<%".
 esc() { printf '%s' "$1" | tr '\n\t\r' '   ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
 escf() { sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }   # para ficheros/tuberias
@@ -117,13 +120,18 @@ datos() {
 		[ "$x" = 0 ] && aviso "sx_$s" aviso "Script de evento sin permiso: $s" "$f no es ejecutable; Merlin no lo ejecutara" "chmod 0755 $f"
 	done
 
-	# ----- PROCESOS relevantes -----
+	# ----- PROCESOS relevantes (estado, PIDs, ruta y origen) -----
 	proc_json=""
-	for p in caddy wireguard dnsmasq httpd dropbear openvpn nginx cloudflared tailscaled; do
-		r=0; pgrep -x "$p" >/dev/null 2>&1 && r=1
-		[ "$r" = 0 ] && [ "$p" = caddy ] && continue   # caddy puede no usarse
-		[ "$r" = 0 ] && [ "$p" = wireguard ] && continue
-		proc_json="$proc_json${proc_json:+,}[\"$(esc "$p")\",$r]"
+	for p in caddy dnsmasq httpd dropbear openvpn nginx cloudflared tailscaled; do
+		pids=$(pidof "$p" 2>/dev/null)
+		[ -z "$pids" ] && pids=$(ps w 2>/dev/null | awk -v n="$p" '$0 ~ ("(/| )" n "( |$)"){print $1}' | grep -E '^[0-9]+$' | tr '\n' ' ')
+		pids=$(echo $pids); cnt=0; for _q in $pids; do cnt=$((cnt + 1)); done
+		if [ "$cnt" -gt 0 ]; then
+			bin=$(readlink "/proc/${pids%% *}/exe" 2>/dev/null); [ -n "$bin" ] || bin=$(bin_de "$p"); st=activo
+		else
+			bin=$(bin_de "$p"); if [ -n "$bin" ]; then st=parado; else st=noinst; fi
+		fi
+		proc_json="$proc_json${proc_json:+,}{\"n\":\"$(esc "$p")\",\"st\":\"$st\",\"cnt\":$cnt,\"pids\":\"$(esc "$pids")\",\"bin\":\"$(esc "$bin")\",\"via\":\"$(esc "$(via_de "$bin")")\"}"
 	done
 	# wireguard por interfaz (modulo)
 	wg=0; ip link 2>/dev/null | grep -q ': wg' && wg=1
@@ -215,6 +223,20 @@ buscar() { # consulta la version del repo y publica si hay una nueva
 	{"ts":$(date +%s),"local":"$(esc "$VERSION")","remoto":"$(esc "$rv")","hay":$hay}
 	FIN
 }
+reparar() { # repone en cron los watchdogs que lo han perdido (idempotente)
+	cru l 2>/dev/null > "$TMP/cron.rep"; n=0
+	for w in /jffs/scripts/*watchdog*.sh; do
+		[ -f "$w" ] || continue
+		grep -qF "$w" "$TMP/cron.rep" && continue
+		nm=$(basename "$w" .sh); cid="$(echo "$nm" | tr -cd 'A-Za-z0-9')WD"
+		cru a "$cid" "*/2 * * * * $w" && { n=$((n + 1)); log "cron repuesto: $nm -> $cid (*/2 min)"; }
+	done
+	rm -f "$TMP/cron.rep"
+	publicar reparar.json <<-FIN
+	{"ts":$(date +%s),"n":$n}
+	FIN
+	rm -rf "$TMP/lock.datos"; datos
+}
 desinstalar() {
 	cru d "$ID"; quitar_menu; borrar_paginas
 	for f in services-start service-event; do [ -f /jffs/scripts/$f ] && sed -i "/# $ID\$/d" /jffs/scripts/$f; done
@@ -227,7 +249,7 @@ resumen() {
 	echo "Anomalias:"; awk -F'|' '{print "  - " $3 ": " $4}' "$TMP/av" 2>/dev/null | grep . || echo "  Ninguna"
 }
 cron() { grep -q "\"$PESTANA\"" "$MENU" 2>/dev/null || montar; datos; :; }
-evento_web() { case "$1" in "${ID}_datos") datos;; "${ID}_buscar") buscar;; "${ID}_actualizar") actualizar;; esac; }
+evento_web() { case "$1" in "${ID}_datos") datos;; "${ID}_buscar") buscar;; "${ID}_reparar") reparar;; "${ID}_actualizar") actualizar;; esac; }
 confirma() { printf '%s [s/N]: ' "$1"; read -r r; case "$r" in [sS]*) return 0;; esac; return 1; }
 pausa() { printf '\nPulsa Intro para seguir '; read -r _; }
 menu() {

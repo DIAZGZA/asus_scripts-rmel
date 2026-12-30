@@ -9,8 +9,8 @@ Addon para **Asuswrt-Merlin** (probado en ASUS RT-BE88U) que añade una pestaña
 - **Addons instalados**: lo que hay en `/jffs/addons` con su versión.
 - **Puertos en escucha (UI y servicios)**: puertos TCP/UDP a la escucha, el programa que los abre y en qué dirección escuchan (marca en amarillo los que escuchan en **todas** las interfaces).
 - **Scripts de evento de Merlin**: `services-start`, `firewall-start`, `nat-start`, `service-event`… los que existen, si son ejecutables y cuántas líneas propias tienen.
-- **Procesos clave**: dnsmasq, httpd, dropbear, caddy, wireguard…
-- **Anomalías**: avisa si los scripts JFFS están desactivados, si un watchdog no tiene cron, si un script de evento no es ejecutable, etc.
+- **Procesos clave**: dnsmasq, httpd, dropbear, caddy, openvpn, nginx, cloudflared, tailscaled… con su estado (**activo** / **parado** / **no instalado**). Al pasar el ratón por el nombre aparece qué es cada uno, y cada proceso se **despliega** para ver sus PID, el ejecutable, de dónde viene (firmware / Entware / addon), los puertos que escucha y cómo se instala.
+- **Anomalías**: avisa si los scripts JFFS están desactivados, si un watchdog no tiene cron, si un script de evento no es ejecutable, etc. Cuando un **watchdog ha perdido su cron**, aparece el botón **"Reparar cron de watchdogs"**, que lo vuelve a programar en `cru` (cada 2 min) sin duplicar los que ya estén.
 
 Incluye **versión visible** y botón **"Buscar actualización"** (compara la versión instalada con la del repositorio y ofrece **Actualizar ahora** si hay una nueva).
 

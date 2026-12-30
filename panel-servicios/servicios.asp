@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelservicios/comun.js?v=0.1.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelservicios/comun.js?v=0.2.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -70,6 +70,36 @@
 <div id="footer"></div>
 <script type="text/javascript">
 var D = null;
+/* Que es cada proceso clave y como suele instalarse (para tooltip + desplegable) */
+var PROC = {
+	caddy: { d: "Servidor web y proxy inverso con HTTPS automatico. Aqui sirve los paneles y los certificados locales.", inst: "Entware u otro addon (p. ej. LocalCA)." },
+	dnsmasq: { d: "Servidor DNS y DHCP del router: resuelve nombres y reparte las IPs de la red local.", inst: "Firmware (parte del sistema, siempre activo)." },
+	httpd: { d: "Servidor web de la interfaz de administracion del router (esta misma pagina).", inst: "Firmware (siempre activo)." },
+	dropbear: { d: "Servidor SSH ligero del router: permite el acceso por consola (puerto 222).", inst: "Firmware." },
+	openvpn: { d: "Cliente o servidor de VPN OpenVPN.", inst: "Firmware (VPN > OpenVPN)." },
+	nginx: { d: "Servidor web alternativo; en algunos modelos lo usa parte de la interfaz o un addon.", inst: "Firmware o addon." },
+	cloudflared: { d: "Cloudflare Tunnel: publica servicios en Internet a traves de la red de Cloudflare sin abrir puertos ni necesitar IP publica. Si sale como «no instalado», en este router no se usa.", inst: "Se instala a mano desde Entware (opkg) o como binario en /jffs; NO viene con Merlin." },
+	tailscaled: { d: "Tailscale: VPN de malla basada en WireGuard para unir tus dispositivos. Si sale «no instalado», aqui no se usa.", inst: "Addon de Entware/amtm; NO viene con Merlin." }
+};
+function estadoProc(st){ return st === "activo" ? PF.pastilla("activo", "ok") : st === "parado" ? PF.pastilla("parado", "off") : PF.pastilla("no instalado", ""); }
+function pintaProc(j){
+	var porProg = {};
+	j.puertos.forEach(function(x){ (porProg[x[2]] = porProg[x[2]] || []).push(x[0] + "/" + x[1]); });
+	return j.proc.map(function(x){
+		var info = PROC[x.n] || { d: "Proceso del sistema." };
+		var pts = porProg[x.n] ? porProg[x.n].join(", ") : "–";
+		var estado = x.st === "activo" ? ("en ejecucion (" + x.cnt + (x.cnt == 1 ? " proceso)" : " procesos)")) : x.st === "parado" ? "instalado pero parado" : "no instalado en este router";
+		var det = '<div class="pf-det"><div style="margin-bottom:6px">' + PF.e(info.d) + '</div><table class="pf-t">' +
+			'<tr><th>Estado</th><td>' + PF.e(estado) + '</td></tr>' +
+			(x.pids ? '<tr><th>PIDs</th><td>' + PF.e(x.pids) + '</td></tr>' : '') +
+			(x.bin ? '<tr><th>Ejecutable</th><td>' + PF.e(x.bin) + '</td></tr>' : '') +
+			(x.via ? '<tr><th>Origen</th><td>' + PF.e(x.via) + '</td></tr>' : '') +
+			'<tr><th>Puertos en escucha</th><td>' + PF.e(pts) + '</td></tr>' +
+			(info.inst ? '<tr><th>Como se instala</th><td>' + PF.e(info.inst) + '</td></tr>' : '') +
+			'</table></div>';
+		return '<details class="pf-dp"><summary><span class="pf-pname" title="' + PF.e(info.d) + '">' + PF.e(x.n) + '</span>' + estadoProc(x.st) + '</summary>' + det + '</details>';
+	}).join("");
+}
 function vac(t){ return '<div class="pf-vacio">' + t + '</div>'; }
 function pastEdad(e){ return e === null ? PF.pastilla("sin log", "aviso") : PF.pastilla("hace " + PF.tiempo(e), e > 1800 ? "aviso" : "ok"); }
 function pinta(j){
@@ -82,6 +112,10 @@ function pinta(j){
 		PF.ficha("Tareas cron", s.ncron, "", "programadas en total") +
 		PF.ficha("WireGuard", s.wg ? "Activo" : "—", "", "interfaz de túnel", s.wg ? "ok" : "");
 	PF.id("an").innerHTML = PF.avisos(j.an, "Todo correcto: sin anomalías.");
+	if(j.an.some(function(a){ return /^wd_/.test(a.id); })){
+		PF.id("an").innerHTML += '<div class="pf-rep"><input type="button" class="button_gen" id="b_rep" value="Reparar cron de watchdogs"/> <span class="pf-q">Vuelve a programar en cron (cada 2 min) los watchdogs que lo hayan perdido.</span></div>';
+		PF.id("b_rep").onclick = function(){ PF.pedir(this, "panelservicios_reparar", "servicios.json", D ? D.ts : 0, pinta); };
+	}
 	PF.id("cron").innerHTML = j.cron.length ? PF.tabla(["Programación", "Comando", "Etiqueta"],
 		j.cron.map(function(x){ return [x[0], x[1], x[2] ? { html: PF.pastilla(x[2]) } : "–"]; })) : vac("No hay tareas cron.");
 	PF.id("watch").innerHTML = j.watch.length ? PF.tabla(["Watchdog", "Cron", "Ejecutable", "Última señal"],
@@ -96,7 +130,7 @@ function pinta(j){
 			return [x[0], { html: PF.pastilla(x[1], "mono") }, x[2] || "–", { html: all ? PF.pastilla(x[3] + " (todas)", "aviso") : PF.e(x[3]) }]; })) : vac("Nada en escucha.");
 	PF.id("scripts").innerHTML = j.scripts.length ? PF.tabla(["Script", "Ejecutable", "Líneas propias"],
 		j.scripts.map(function(x){ return [x[0], { html: PF.pastilla(x[1] ? "sí" : "no", x[1] ? "ok" : "off") }, x[2]]; })) : vac("No hay scripts de evento en /jffs/scripts.");
-	PF.id("proc").innerHTML = j.proc.length ? PF.filas(j.proc.map(function(x){ return [x[0], x[1] ? "corriendo" : "parado"]; })) : vac("—");
+	PF.id("proc").innerHTML = j.proc.length ? pintaProc(j) : vac("—");
 }
 function carga(){ PF.leer("servicios.json", pinta, function(){ if(!D) PF.id("pf_msg").textContent = "Todavía no hay datos. La primera lectura tarda un momento."; }); }
 var updTs = 0;
