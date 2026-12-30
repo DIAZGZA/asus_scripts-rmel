@@ -2,7 +2,7 @@
 # Panel Kasa - control y consumo de enchufes TP-Link Kasa desde el router (Asuswrt-Merlin)
 # Habla el protocolo local de Kasa (TCP 9999, XOR autokey) sin depender de la nube.
 # Sin argumentos abre el menu (tambien desde amtm).
-VERSION="0.5.0"
+VERSION="0.6.0"
 NOMBRE="Panel Kasa"
 REPO=https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
@@ -147,6 +147,7 @@ t_cam_set() {
 
 # ---------- grabacion RTSP -> USB (estilo NVR, con ffmpeg) ----------
 GRABF=$DIR/grab        # tag|rtsp_url|segsecs|keepdays|on
+CAMF=$DIR/cam          # camaras RTSP/ONVIF descubiertas: ip|nombre|marca|puertos
 FFMPEG=$(which ffmpeg 2>/dev/null); [ -x "$FFMPEG" ] || FFMPEG=/opt/bin/ffmpeg
 usb_base() { df 2>/dev/null | awk '/^\/dev\/sd/{print $NF; exit}'; }
 rec_base() { b=$(usb_base); [ -n "$b" ] && echo "$b/panelkasa-rec"; }
@@ -330,11 +331,21 @@ datos() {
 	done < "$GRABF"
 	fi
 
+	# camaras descubiertas (candidatas a grabar)
+	cams_json=""
+	if [ -f "$CAMF" ]; then
+	while IFS='|' read -r cip cname cbrand cports; do
+		[ -n "$cip" ] || continue
+		cams_json="$cams_json${cams_json:+,}{\"ip\":\"$(esc "$cip")\",\"name\":\"$(esc "$cname")\",\"brand\":\"$(esc "$cbrand")\",\"ports\":\"$(esc "$cports")\"}"
+	done < "$CAMF"
+	fi
+
 	publicar kasa.json <<-FIN
 	{"v":"$VERSION","ts":$ahora,"eur":$EU,"tcfg":$tcfg,"ffmpeg":$ffok,"usbfree":${usbfree:-null},
 	"disp":[$disp],
 	"tapo":[$tapo_json],
 	"grab":[$grab_json],
+	"cams":[$cams_json],
 	"prog":[$prog_json],
 	"wd":[$wd_json],
 	"an":[$an_json],
@@ -382,8 +393,30 @@ descubrir() {
 		case "$pr" in *device_confirm*|*-60502*|*-40413*) echo "$ip" >> "$TAPOF"; tnuevos=$((tnuevos+1)); log "tapo descubierto $ip";; esac
 	done < "$TMP/tfound"
 
+	# --- camaras RTSP/ONVIF (Foscam, Reolink, Hikvision, Dahua, Amcrest, Tapo...) ---
+	: > "$CAMF"; : > "$TMP/cfound"
+	if which nmap >/dev/null 2>&1; then
+		nmap -p 554,2020,8000,88 --open -n "$red" 2>/dev/null | awk '
+			/report for/{ if(ip && pl) print ip"|"pl; ip=$NF; gsub(/[()]/,"",ip); pl="" }
+			/^[0-9]+\/tcp[ \t]+open/{ split($1,a,"/"); pl=pl (pl?",":"") a[1] }
+			END{ if(ip && pl) print ip"|"pl }' >> "$TMP/cfound"
+	fi
+	cnum=0
+	while IFS='|' read -r cip cports; do
+		[ -n "$cip" ] || continue
+		case ",$cports," in *,554,*|*,2020,*|*,8000,*|*,88,*) ;; *) continue;; esac
+		cname=""
+		for L in /var/lib/misc/dnsmasq.leases /tmp/dnsmasq.leases; do
+			[ -f "$L" ] && { cname=$(awk -v ip="$cip" '$3==ip{print $4; exit}' "$L"); [ -n "$cname" ] && break; }
+		done
+		lb=$(echo "$cname" | tr 'A-Z' 'a-z'); brand=onvif
+		case "$lb" in *foscam*) brand=foscam;; *reolink*) brand=reolink;; *hik*) brand=hik;; *dahua*) brand=dahua;; *amcrest*) brand=amcrest;; *tapo*|*c1[0-9][0-9]*|*c2[0-9][0-9]*|*c5[0-9][0-9]*) brand=tapo;; esac
+		[ "$brand" = onvif ] && case ",$cports," in *,2020,*) brand=tapo;; *,8000,*) brand=hik;; *,88,*) brand=foscam;; esac
+		echo "$cip|$cname|$brand|$cports" >> "$CAMF"; cnum=$((cnum+1))
+	done < "$TMP/cfound"
+
 	publicar accion.json <<-FIN
-	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos Kasa y $tnuevos Tapo nuevo(s)."}
+	{"ts":$(date +%s),"ok":1,"msg":"Descubrimiento: $nuevos Kasa, $tnuevos Tapo y $cnum camara(s)."}
 	FIN
 	datos
 }
@@ -484,6 +517,7 @@ instalar() {
 	[ -f "$CONF" ] || echo "EUR=0.15" > "$CONF"
 	[ -f "$TAPOF" ] || : > "$TAPOF"
 	[ -f "$GRABF" ] || : > "$GRABF"
+	[ -f "$CAMF" ] || : > "$CAMF"
 	[ -x "$OSSL" ] || which openssl >/dev/null 2>&1 || echo "Aviso: no encuentro openssl; el soporte Tapo lo necesita (en estos routers suele estar en /usr/sbin)."
 	chmod 700 "$YO"; ganchos; arranque
 	mkdir -p /opt/bin 2>/dev/null && ln -sf "$YO" /opt/bin/panel-kasa 2>/dev/null

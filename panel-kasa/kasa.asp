@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.5.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/panelkasa/comun.js?v=0.6.0"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -48,7 +48,7 @@
 <div class="pf">
 <div class="pf-cab"><div id="c"></div>
 <input type="button" class="button_gen" id="b_act" value="Refrescar"/>
-<input type="button" class="button_gen" id="b_disc" value="Buscar enchufes"/>
+<input type="button" class="button_gen" id="b_disc" value="Buscar enchufes y cámaras"/>
 <input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/></div>
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div class="pf-g" id="f"></div>
@@ -64,7 +64,8 @@
 <div id="grabmsg" class="pf-mini" style="margin-bottom:6px"></div>
 <div id="grab"></div>
 <div class="pf-q" style="margin-top:8px">
-<b>Añadir cámara para grabar</b> <span class="pf-mini">(Foscam, Reolink, Hikvision, Dahua, Tapo, ONVIF/RTSP…)</span><br>
+<b>Añadir cámara para grabar</b> <span class="pf-mini">(Foscam, Reolink, Hikvision, Dahua, Tapo, ONVIF/RTSP…)</span>
+<div id="cams" class="pf-mini" style="margin:4px 0"></div>
 <div class="pf-mini" style="margin-top:4px;line-height:1.9">
 Marca <select id="gmarca">
  <option value="onvif">Otra / ONVIF (manual)</option>
@@ -205,6 +206,11 @@ function pintaGrab(j){
 	}
 	var bf = PF.id("b_ffmpeg");
 	if(bf) bf.onclick = function(){ this.disabled = true; this.value = "Instalando…"; PF.pedir(this, "panelkasa_grabffmpeg", "kasa.json", D ? D.ts : 0, pinta, 120); };
+	var cs = j.cams || [];
+	PF.id("cams").innerHTML = cs.length ? ('<b>Cámaras encontradas</b> (pulsa para rellenar el formulario): ' + cs.map(function(c){
+		var br = RTSP[c.brand] ? c.brand : "onvif";
+		return '<button type="button" class="pf-sw" style="background:#3a6ea5" onclick="usarCam(\'' + br + '\',\'' + c.ip + '\')">' + PF.e(c.ip) + ' · ' + PF.e(c.brand) + (c.name ? " (" + PF.e(c.name) + ")" : "") + '</button>';
+	}).join(" ")) : '<span class="pf-mini">Pulsa «Buscar enchufes y cámaras» para detectar cámaras en la red (puertos 554/2020/8000/88).</span>';
 }
 function pinta(j){
 	D = j; var s = j.disp, on = 0, wtot = 0, etot = 0, nem = 0;
@@ -255,12 +261,39 @@ var RTSP = {
 	tapo:    ["554", "/stream1"]
 };
 function b64url(s){ return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function verRemota(cb){
+	var x = new XMLHttpRequest();
+	x.open("GET", "https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/panel-kasa/panel-kasa.sh?_=" + Date.now());
+	x.onload = function(){ var m = /^VERSION="([^"]+)"/m.exec(x.responseText || ""); cb(m ? m[1] : null); };
+	x.onerror = function(){ cb(null); };
+	x.send();
+}
+function verNueva(local, remota){ var a = String(local || "0").split("."), b = String(remota || "0").split("."); for(var i = 0; i < 3; i++){ var x = +a[i] || 0, y = +b[i] || 0; if(y > x) return true; if(y < x) return false; } return false; }
+function usarCam(brand, ip){
+	var m = RTSP[brand] || RTSP.onvif;
+	PF.id("gmarca").value = RTSP[brand] ? brand : "onvif";
+	PF.id("gip").value = ip; PF.id("gport").value = m[0]; PF.id("gpath").value = m[1];
+	if(!PF.id("gnom").value) PF.id("gnom").value = (brand === "onvif" ? "cam" : brand) + ip.split(".").pop();
+	PF.id("guser").focus();
+	PF.id("pf_msg").textContent = "Cámara " + ip + " cargada: pon usuario y clave y pulsa «Añadir cámara».";
+}
 function inicio(){
 	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
 	carga(); setInterval(carga, 20000);
 	PF.id("b_act").onclick = function(){ PF.pedir(this, "panelkasa_datos", "kasa.json", D ? D.ts : 0, pinta); };
 	PF.id("b_disc").onclick = function(){ PF.pedir(this, "panelkasa_discover", "kasa.json", D ? D.ts : 0, pinta, 120); };
-	PF.id("b_upd").onclick = function(){ PF.pedir(this, "panelkasa_buscar", "buscar.json", updTs, pintaUpd); };
+	PF.id("b_upd").onclick = function(){
+		var btn = this, txt = btn.value; btn.disabled = true; btn.value = "Un momento…";
+		verRemota(function(rv){
+			btn.disabled = false; btn.value = txt;
+			var lv = D ? D.v : null;
+			if(!rv){ PF.id("upd").innerHTML = "No se ha podido consultar GitHub (¿sin internet?)."; return; }
+			if(verNueva(lv, rv)){
+				PF.id("upd").innerHTML = '<b style="color:#f5c04a">Hay una versión nueva: ' + PF.e(rv) + '</b> (tienes ' + PF.e(lv) + ') &nbsp;<input type="button" class="button_gen" id="b_go" value="Actualizar ahora"/>';
+				PF.id("b_go").onclick = function(){ this.disabled = true; this.value = "Actualizando…"; PF.orden("panelkasa_actualizar"); PF.id("upd").innerHTML = "Actualizando… recarga la página (Ctrl+F5) en un minuto."; };
+			} else { PF.id("upd").innerHTML = "Estás en la última versión (" + PF.e(lv) + ")."; }
+		});
+	};
 	PF.id("selg").onchange = pintaGrafica;
 	PF.id("b_add").onclick = function(){ var ip = PF.id("ipin").value.replace(/\s/g, ""); if(!esIP(ip)){ PF.id("pf_msg").textContent = "IP no válida."; return; } PF.pedir(this, "panelkasa_add_" + ipev(ip), "kasa.json", D ? D.ts : 0, pinta, 20); };
 	PF.id("b_tadd").onclick = function(){ var ip = PF.id("tipin").value.replace(/\s/g, ""); if(!esIP(ip)){ PF.id("pf_msg").textContent = "IP no válida."; return; } PF.pedir(this, "panelkasa_tadd_" + ipev(ip), "kasa.json", D ? D.ts : 0, pinta, 25); };
