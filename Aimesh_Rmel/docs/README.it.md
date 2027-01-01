@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../assets/logo.svg" width="470" alt="AiMesh Rmel per Asuswrt-Merlin"/>
+  <img src="../assets/logo.png" width="470" alt="AiMesh Rmel per Asuswrt-Merlin"/>
 </p>
 
 <p align="center">
