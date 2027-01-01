@@ -214,7 +214,7 @@ actualizar(){
 
 # ---------------- integracion web Merlin (patron del hub) ----------------
 borrar_paginas(){ for f in /www/user/user*.asp; do [ -f "$f" ] && grep -q "$ID-pagina" "$f" && rm -f "$f" "${f%.asp}.title"; done; }
-quitar_menu(){ [ -f /tmp/menuTree.js ] || return 0; umount "$MENU" 2>/dev/null; sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js; mount -o bind /tmp/menuTree.js "$MENU"; }
+quitar_menu(){ [ -f /tmp/menuTree.js ] || return 0; umount "$MENU" 2>/dev/null; sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js; sed -i '\#url: "AiMesh.asp", tabName: "AiMesh"#d' /tmp/menuTree.js; mount -o bind /tmp/menuTree.js "$MENU"; }
 montar(){
   n=0; while ! mkdir /tmp/panelmenu.lock 2>/dev/null; do n=$((n+1)); [ $n -ge 10 ] && break; sleep 1; done
   mkdir -p "$WEBDIR"; chmod 755 "$WEBDIR"; borrar_paginas
@@ -227,10 +227,16 @@ montar(){
   echo "$PESTANA" > "/www/user/${am_webui_page%.asp}.title"
   [ -f /tmp/menuTree.js ] || cp "$MENU" /tmp/menuTree.js
   umount "$MENU" 2>/dev/null
+  # limpia entradas previas nuestras y la pestaña explícita del panel original (se recrean limpias)
   sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
+  sed -i '\#url: "AiMesh.asp", tabName: "AiMesh"#d' /tmp/menuTree.js
   linea="{url: \"$am_webui_page\", tabName: \"$PESTANA\"},"
-  # insertar la pestaña DENTRO de la sección AiMesh de serie (en el menú lateral, debajo de «Mapa de la red»)
-  awk -v l="$linea" '/index: "menu_AiMesh"/{a=1} a && !h && /url: "NULL"/{print l; h=1} {print}' /tmp/menuTree.js > "$TMP/menu"
+  # dentro de la sección AiMesh de serie (menú lateral, debajo de «Mapa de la red»):
+  # 1º el panel AiMesh ORIGINAL como pestaña (AiMesh.asp, queda por defecto), 2º la nuestra como sub-pestaña
+  awk -v s='{url: "AiMesh.asp", tabName: "AiMesh"},' -v l="$linea" '
+    /index: "menu_AiMesh"/{a=1}
+    a && !h && /tab: \[/{print; print s; print l; h=1; next}
+    {print}' /tmp/menuTree.js > "$TMP/menu"
   # respaldo: si este firmware no tuviera sección AiMesh, colgarla del menú de red
   grep -qF "$linea" "$TMP/menu" || awk -v l="$linea" '/index: "menu_GuestNetwork"/{a=1} a && !h && /url: "NULL"/{print l; h=1} {print}' /tmp/menuTree.js > "$TMP/menu"
   if grep -qF "$linea" "$TMP/menu"; then cat "$TMP/menu" > /tmp/menuTree.js; else echo "No he encontrado la sección AiMesh en el menú."; fi
