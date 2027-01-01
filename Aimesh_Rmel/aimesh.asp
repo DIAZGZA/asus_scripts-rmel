@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.4"></script>
+<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.5"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -252,22 +252,34 @@ function informePDF(){
 	if(!w){ PF.id("pf_msg").textContent = "Permite las ventanas emergentes para generar el informe PDF."; return; }
 	var logo = location.origin + "/user/aimeshrmel/logo.png";
 	var css = PF.css +
-		"body{background:#fff;margin:0;padding:20px;color:#1c2427}.pf{width:auto;color:#1c2427}" +
-		".rep-logo{display:block;margin:0 auto 14px;width:auto;height:auto;max-width:300px;max-height:86px}.rep-meta{color:#333;font-size:12px;margin:0 0 4px}.rep-meta .pf-band{background:#e5eef7;color:#245}" +
+		"@page{margin:2.8cm 1.1cm 1.2cm}" +
+		"body{background:#fff;margin:0;color:#1c2427}" +
+		/* marca de agua: logo transparente, centrado en cada pagina, girado 45 grados a la derecha */
+		".rep-wm{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;z-index:0}" +
+		".rep-wm img{width:62%;max-width:560px;opacity:.08;transform:rotate(45deg)}" +
+		/* encabezado de pagina (se repite en cada hoja) */
+		".rep-header{position:fixed;top:0;left:0;right:0;height:2.2cm;display:flex;align-items:center;gap:14px;box-sizing:border-box;background:#fff;border-bottom:1.5px solid #bbb;z-index:2}" +
+		".rep-header img{height:1.5cm;width:auto;flex:none}.rep-hmeta{font-size:10.5px;color:#333;line-height:1.4}.rep-hmeta .pf-band{background:#e5eef7;color:#245}" +
+		/* contenido por encima de la marca de agua; recuadros transparentes para que se vea */
+		".rep-content{position:relative;z-index:1}.pf{width:auto;color:#1c2427}" +
 		".pf h3,.pf b{color:#1c2427}.pf-q{color:#555}.pf-t th{color:#444}.pf-t th,.pf-t td{border-bottom:1px solid #ccc}" +
-		".pf-nodo{background:#fff;border:1px solid #999;color:#1c2427}.pf-nodo.off{opacity:1}.pf-dp{background:#f4f6f7}.pf-det{color:#1c2427}" +
+		".pf-nodo{background:transparent;border:1px solid #999;color:#1c2427}.pf-nodo.off{opacity:1}.pf-dp{background:transparent}.pf-det{color:#1c2427}" +
+		".pf-p{background:rgba(120,130,135,.18);color:#1c2427}.pf-p.ok{background:rgba(47,107,71,.22)}.pf-p.off{background:rgba(107,47,47,.22)}.pf-p.aviso{background:rgba(138,101,22,.22)}.pf-p.mono{background:rgba(43,51,55,.12)}.pf-band{background:rgba(40,80,120,.15);color:#245}" +
 		".pf-acc,.pf input,.pf select,#pf_msg{display:none!important}.pf-nodo,.pf-dp,table{break-inside:avoid}.pf-dp>summary{cursor:default}";
-	var body = '<img class="rep-logo" src="' + logo + '" alt="AiMesh Rmel"/>' +
-		'<div class="rep-meta">' + PF.e(PF.id("c").textContent) + '</div>' +
-		'<div class="rep-meta">' + PF.id("cab2").innerHTML + '</div>' +
-		'<div class="pf">' + PF.id("nodos").innerHTML + '</div>';
+	var meta = PF.e(PF.id("c").textContent) + '<br>' + PF.id("cab2").innerHTML;
+	var body =
+		'<div class="rep-wm"><img src="' + logo + '" alt=""/></div>' +
+		'<div class="rep-header"><img src="' + logo + '" alt="AiMesh Rmel"/><div class="rep-hmeta">' + meta + '</div></div>' +
+		'<div class="rep-content"><div class="pf">' + PF.id("nodos").innerHTML + '</div></div>';
 	w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe AiMesh Rmel</title><style>' + css + '</style></head><body>' + body + '</body></html>');
 	w.document.close();
 	var ds = w.document.querySelectorAll("details"); for(var i = 0; i < ds.length; i++) ds[i].open = true;
 	w.focus();
-	var img = w.document.querySelector(".rep-logo"), done = false, go = function(){ if(done) return; done = true; try { w.print(); } catch(e){} };
-	if(img){ img.onload = function(){ setTimeout(go, 150); }; img.onerror = go; setTimeout(go, 2500); }
-	else setTimeout(go, 500);
+	var imgs = w.document.images, n = imgs.length, loaded = 0, done = false, go = function(){ if(done) return; done = true; try { w.print(); } catch(e){} };
+	if(!n){ setTimeout(go, 500); return; }
+	var tick = function(){ if(++loaded >= n) setTimeout(go, 200); };
+	for(var k = 0; k < n; k++){ if(imgs[k].complete) tick(); else { imgs[k].onload = tick; imgs[k].onerror = tick; } }
+	setTimeout(go, 3000);
 }
 function inicio(){
 	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
