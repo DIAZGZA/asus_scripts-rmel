@@ -6,7 +6,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.2"
+VERSION="0.1.3"
 NOMBRE="AiMesh Rmel"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Aimesh_Rmel"
 ID="aimeshrmel"
@@ -208,9 +208,10 @@ FIN
 }
 
 # ---------------- actualizaciones del propio addon ----------------
-buscar(){ # lee la VERSION del propio script en el repo (como el resto del hub)
+buscar(){ # consulta la version del repo. Usa la API de GitHub (evita la cache del CDN de raw) y cae a raw.
   ts=$(date +%s)
-  rem=$(curl -fsSL --retry 2 -m 15 "$REPO/aimesh.sh?_=$ts" 2>/dev/null | grep -m1 '^VERSION=' | sed 's/^VERSION=//; s/"//g')
+  rem=$(curl -fsSL -m 15 -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Aimesh_Rmel/version?ref=main&t=$ts" 2>/dev/null | tr -d ' \r\n')
+  [ -n "$rem" ] || rem=$(curl -fsSL -m 15 "$REPO/aimesh.sh?t=$ts" 2>/dev/null | grep -m1 '^VERSION=' | sed 's/^VERSION=//; s/"//g')
   hay=0; [ -n "$rem" ] && [ "$rem" != "$VERSION" ] && hay=1
   publicar buscar.json <<FIN
 {"ts":$ts,"local":"$VERSION","remoto":"$(esc "$rem")","hay":$hay}
