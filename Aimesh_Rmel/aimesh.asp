@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.2"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -46,7 +46,6 @@
 </a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
-<div id="printhdr"><img src="/user/aimeshrmel/logo.png" alt="AiMesh Rmel"/></div>
 <div class="pf-cab"><div id="c"></div>
 <input type="button" class="button_gen" id="b_act" value="Refrescar"/>
 <input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/>
@@ -54,6 +53,7 @@
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div id="cab2" class="pf-q" style="margin-top:6px"></div>
 <div id="avcreds"></div>
+<div id="destino"></div>
 <div id="nodos"></div>
 <div id="pf_msg" role="status"></div>
 </div>
@@ -164,6 +164,38 @@ function pintaNodo(nd, caps, fwlist){
 	return h;
 }
 
+function b64(v){ try { return btoa(unescape(encodeURIComponent(v == null ? "" : v))); } catch(e){ return btoa(v || ""); } }
+function pintaDestino(dc){
+	dc = dc || {};
+	function f(id, val, ph, tipo){ return '<input type="' + (tipo || "text") + '" id="' + id + '" value="' + PF.e(val || "") + '" placeholder="' + PF.e(ph || "") + '" class="input_option" style="width:280px"/>'; }
+	var h = '<details class="pf-dp"><summary>Destino de las copias de seguridad (SMB / FTP)</summary><div class="pf-det">' +
+		'<div class="pf-q" style="margin-bottom:6px">Configura dónde se guardan las copias de los nodos. Se almacena solo en el router (<b>aimesh.conf</b>, permisos 600). Deja una contraseña vacía para conservar la actual.</div>' +
+		'<table class="pf-t">' +
+		'<tr><th style="width:28%">SMB · carpeta (UNC)</th><td>' + f("d_smb_unc", dc.smb_unc, "//192.168.1.10/backups") + '</td></tr>' +
+		'<tr><th>SMB · usuario</th><td>' + f("d_smb_user", dc.smb_user, "usuario") + '</td></tr>' +
+		'<tr><th>SMB · contraseña</th><td>' + f("d_smb_pass", "", dc.smb_pass ? "(guardada — escribe para cambiarla)" : "", "password") + '</td></tr>' +
+		'<tr><th>SMB · subcarpeta</th><td>' + f("d_smb_path", dc.smb_path, "aimesh-backup") + '</td></tr>' +
+		'<tr><th>FTP · servidor</th><td>' + f("d_ftp_host", dc.ftp_host, "192.168.1.10") + '</td></tr>' +
+		'<tr><th>FTP · usuario</th><td>' + f("d_ftp_user", dc.ftp_user, "usuario") + '</td></tr>' +
+		'<tr><th>FTP · contraseña</th><td>' + f("d_ftp_pass", "", dc.ftp_pass ? "(guardada — escribe para cambiarla)" : "", "password") + '</td></tr>' +
+		'<tr><th>FTP · ruta</th><td>' + f("d_ftp_path", dc.ftp_path, "/aimesh-backup") + '</td></tr>' +
+		'</table><div style="margin-top:8px"><input type="button" class="button_gen" id="b_dest" value="Guardar destino"/></div>' +
+		'</div></details>';
+	PF.id("destino").innerHTML = h;
+	PF.id("b_dest").onclick = guardarDestino;
+}
+function guardarDestino(){
+	var campos = ["smb_unc", "smb_user", "smb_pass", "smb_path", "ftp_host", "ftp_user", "ftp_pass", "ftp_path"], parts = [];
+	campos.forEach(function(k){
+		var el = PF.id("d_" + k); if(!el) return;
+		if((k === "smb_pass" || k === "ftp_pass") && el.value === "") return;  // vacío = conservar la actual
+		parts.push(k + ":" + b64(el.value));
+	});
+	var btn = PF.id("b_dest"); btn.disabled = true; btn.value = "Guardando…";
+	PF.orden("aimeshrmel_cfgdest_" + b64(parts.join("&")));
+	PF.id("pf_msg").textContent = "Guardando el destino de copias…";
+	setTimeout(function(){ carga(); }, 3000);
+}
 function pinta(j){
 	D = j;
 	var caps = (j.capmacs || "").split(/\s+/).filter(Boolean);
@@ -173,9 +205,10 @@ function pinta(j){
 		band("2,4 GHz") + " " + PF.e(j.ssid.g24 || "–") + " &nbsp;&nbsp; " +
 		band("5 GHz") + " " + PF.e(j.ssid.g5 || "–") +
 		(j.ssid.g6 ? " &nbsp;&nbsp; " + band("6 GHz") + " " + PF.e(j.ssid.g6) : "") +
-		(j.destino ? '<br>Destino de copias: ' + (j.destino.smb ? "SMB " : "") + (j.destino.ftp ? "FTP" : "") + ((j.destino.smb || j.destino.ftp) ? "" : "sin configurar (edita " + PF.e("aimesh.conf") + ")") : "");
+		(j.destino ? '<br>Destino de copias: ' + (j.destino.smb ? "SMB " : "") + (j.destino.ftp ? "FTP" : "") + ((j.destino.smb || j.destino.ftp) ? "" : "sin configurar (ver «Destino de las copias» abajo)") : "");
 	PF.id("avcreds").innerHTML = j.creds ? "" :
 		PF.avisos([{ n: "critico", t: "Sin credenciales de los nodos", d: "No puedo consultar ni gestionar los nodos por SSH.", a: "Desde el router: aimesh.sh creds <usuario> <clave_admin>   (o instala MerlinAU, de donde se toman solas)." }], "");
+	pintaDestino(j.destinocfg);
 	if(!j.nodes.length){ PF.id("nodos").innerHTML = vac("No se han detectado nodos AiMesh (asus_device_list vacío). ¿Es este el router principal/CAP?"); return; }
 	PF.id("nodos").innerHTML = j.nodes.map(function(n){ return pintaNodo(n, caps, j.fw); }).join("");
 }
@@ -214,8 +247,27 @@ function pintaUpd(j){
 	else { PF.id("upd").innerHTML = "No se ha podido consultar el repositorio (¿sin internet?)."; }
 }
 function informePDF(){
-	var ds = document.querySelectorAll("#nodos details"); for(var i=0;i<ds.length;i++) ds[i].open = true;
-	setTimeout(function(){ window.print(); }, 300);
+	if(!D){ PF.id("pf_msg").textContent = "Espera a que carguen los datos de los nodos."; return; }
+	var w = window.open("", "_blank");
+	if(!w){ PF.id("pf_msg").textContent = "Permite las ventanas emergentes para generar el informe PDF."; return; }
+	var logo = location.origin + "/user/aimeshrmel/logo.png";
+	var css = PF.css +
+		"body{background:#fff;margin:0;padding:20px;color:#1c2427}.pf{width:auto;color:#1c2427}" +
+		".rep-logo{width:100%;display:block;margin:0 0 18px}.rep-meta{color:#333;font-size:12px;margin:0 0 4px}.rep-meta .pf-band{background:#e5eef7;color:#245}" +
+		".pf h3,.pf b{color:#1c2427}.pf-q{color:#555}.pf-t th{color:#444}.pf-t th,.pf-t td{border-bottom:1px solid #ccc}" +
+		".pf-nodo{background:#fff;border:1px solid #999;color:#1c2427}.pf-nodo.off{opacity:1}.pf-dp{background:#f4f6f7}.pf-det{color:#1c2427}" +
+		".pf-acc,.pf input,.pf select,#pf_msg{display:none!important}.pf-nodo,.pf-dp,table{break-inside:avoid}.pf-dp>summary{cursor:default}";
+	var body = '<img class="rep-logo" src="' + logo + '" alt="AiMesh Rmel"/>' +
+		'<div class="rep-meta">' + PF.e(PF.id("c").textContent) + '</div>' +
+		'<div class="rep-meta">' + PF.id("cab2").innerHTML + '</div>' +
+		'<div class="pf">' + PF.id("nodos").innerHTML + '</div>';
+	w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe AiMesh Rmel</title><style>' + css + '</style></head><body>' + body + '</body></html>');
+	w.document.close();
+	var ds = w.document.querySelectorAll("details"); for(var i = 0; i < ds.length; i++) ds[i].open = true;
+	w.focus();
+	var img = w.document.querySelector(".rep-logo"), done = false, go = function(){ if(done) return; done = true; try { w.print(); } catch(e){} };
+	if(img){ img.onload = function(){ setTimeout(go, 150); }; img.onerror = go; setTimeout(go, 2500); }
+	else setTimeout(go, 500);
 }
 function inicio(){
 	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);

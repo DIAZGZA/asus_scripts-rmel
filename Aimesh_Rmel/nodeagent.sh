@@ -42,13 +42,13 @@ UPPORT=$(brctl showmacs br0 2>/dev/null | awk -v m="$GM" 'NR>1 && tolower($2)==t
 UPIF=$(portif "$UPPORT")
 
 # ---- clientes WiFi con stats (wl sta_info) ----
-wifi(){ # $1 iface  $2 banda
+wifi(){ # $1 iface  $2 banda  -> imprime  MAC<TAB>{json}  por cliente (una linea)
   [ -n "$1" ] || return
   for mac in $(wl -i "$1" assoclist 2>/dev/null | awk '{print $2}'); do
     [ -n "$mac" ] || continue
     i=$(wl -i "$1" sta_info "$mac" 2>/dev/null)
-    printf ',{"mac":"%s","ip":"%s","band":"%s","t":%s,"rssi":%s,"rtx":%s,"rrx":%s,"txp":%s,"txb":%s,"rxp":%s,"rxb":%s,"retry":%s}' \
-      "$(e "$mac")" "$(e "$(arpip "$mac")")" "$2" \
+    printf '%s\t{"mac":"%s","ip":"%s","band":"%s","t":%s,"rssi":%s,"rtx":%s,"rrx":%s,"txp":%s,"txb":%s,"rxp":%s,"rxb":%s,"retry":%s}\n' \
+      "$mac" "$(e "$mac")" "$(e "$(arpip "$mac")")" "$2" \
       "$(N "$(echo "$i" | awk '/in network/{print $3;exit}')")" \
       "$(N "$(echo "$i" | awk '/smoothed rssi:/{print $3;exit}')")" \
       "$(N "$(echo "$i" | awk '/rate of last tx pkt:/{print $6;exit}')")" \
@@ -60,7 +60,15 @@ wifi(){ # $1 iface  $2 banda
       "$(N "$(echo "$i" | awk '/tx pkts retries:/{print $4;exit}')")"
   done
 }
-WC=$( { wifi "$W24" 2.4G; wifi "$W5" 5G; wifi "$W6" 6G; } | sed 's/^,//')
+# recorre cada unidad de radio y SUS VIFS (wlX.Y); en algunos modelos los clientes cuelgan de las vifs, no de la radio base
+WC=$(for u in 0 1 2 3; do
+  base=$(nvram get wl${u}_ifname); [ -n "$base" ] || continue
+  case "$(nvram get wl${u}_nband)" in 1) bd=5G;; 2) bd=2.4G;; 4) bd=6G;; *) bd="?";; esac
+  for IF in "$base" "wl${u}.1" "wl${u}.2" "wl${u}.3"; do
+    [ "$IF" = "$base" ] || [ -d "/sys/class/net/$IF" ] || continue
+    wifi "$IF" "$bd"
+  done
+done | awk -F'\t' '$1!="" && !seen[tolower($1)]++{out=out (out?",":"") $2} END{printf "%s", out}')
 
 # ---- clientes cableados (FDB en puertos fisicos, no-wifi, no-local) ----
 WIRED=$(brctl showmacs br0 2>/dev/null | awk 'NR>1 && $3=="no"{print $1" "$2}' | while read -r pno mac; do

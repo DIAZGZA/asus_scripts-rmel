@@ -6,7 +6,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.1"
+VERSION="0.1.2"
 NOMBRE="AiMesh Rmel"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Aimesh_Rmel"
 ID="aimeshrmel"
@@ -146,6 +146,18 @@ nodo_backup(){
   rm -f "$dst/$base.tgz" "$dst/$base.nvram.txt" 2>/dev/null
 }
 
+# guarda la configuracion del destino de copias desde el panel (pares  clave:base64(valor)  separados por &)
+guardar_destino(){
+  oi=$IFS; IFS='&'
+  for par in $1; do
+    [ -n "$par" ] || continue
+    k=${par%%:*}; v=$(b64d "${par#*:}")
+    case "$k" in smb_unc|smb_user|smb_pass|smb_path|ftp_host|ftp_user|ftp_pass|ftp_path|fwdir) setconf "$k" "$v";; esac
+  done
+  IFS=$oi
+  accion_res destino "panel" ok "Destino de copias guardado."
+}
+
 # ---------------- recoleccion de datos (cron / boton) ----------------
 datos(){
   bloquear || return
@@ -188,6 +200,7 @@ datos(){
 "resumen":{"on":$non,"off":$noff},
 "creds":$(creds_ok && echo 1 || echo 0),
 "destino":{"smb":$dst_smb,"ftp":$dst_ftp,"fwdir":"$(esc "$fwdir")"},
+"destinocfg":{"smb_unc":"$(esc "$(tconf smb_unc '')")","smb_user":"$(esc "$(tconf smb_user '')")","smb_path":"$(esc "$(tconf smb_path '')")","smb_pass":$([ -n "$(tconf smb_pass '')" ] && echo 1 || echo 0),"ftp_host":"$(esc "$(tconf ftp_host '')")","ftp_user":"$(esc "$(tconf ftp_user '')")","ftp_path":"$(esc "$(tconf ftp_path '')")","ftp_pass":$([ -n "$(tconf ftp_pass '')" ] && echo 1 || echo 0)},
 "fw":[$fwlist],
 "nodes":[$nodes]}
 FIN
@@ -195,21 +208,20 @@ FIN
 }
 
 # ---------------- actualizaciones del propio addon ----------------
-buscar(){
-  ts=$(date +%s); rem=$(curl -fsL -m 15 "$REPO/version" 2>/dev/null | tr -d ' \r\n')
+buscar(){ # lee la VERSION del propio script en el repo (como el resto del hub)
+  ts=$(date +%s)
+  rem=$(curl -fsSL --retry 2 -m 15 "$REPO/aimesh.sh?_=$ts" 2>/dev/null | grep -m1 '^VERSION=' | sed 's/^VERSION=//; s/"//g')
   hay=0; [ -n "$rem" ] && [ "$rem" != "$VERSION" ] && hay=1
   publicar buscar.json <<FIN
 {"ts":$ts,"local":"$VERSION","remoto":"$(esc "$rem")","hay":$hay}
 FIN
 }
-actualizar(){
-  log "actualizando desde el repo"
-  for f in aimesh.sh nodeagent.sh aimesh.asp comun.js; do
-    curl -fsL -m 30 "$REPO/$f" -o "$DIR/.$f.t" 2>/dev/null && sh -n "$DIR/.$f.t" 2>/dev/null; [ -s "$DIR/.$f.t" ] && mv "$DIR/.$f.t" "$DIR/$f"
-  done
-  curl -fsL -m 40 "$REPO/assets/logo.png" -o "$DIR/logo.png" 2>/dev/null
-  chmod +x "$DIR/aimesh.sh" "$DIR/nodeagent.sh" 2>/dev/null
-  arranque; datos
+actualizar(){ # re-ejecuta el instalador: baja todos los ficheros frescos y reinstala
+  log "actualizando: re-ejecuta el instalador"
+  if curl -fsSL --retry 2 -m 40 "$REPO/instalar.sh?_=$(date +%s)" -o "$TMP/inst.sh" 2>/dev/null && [ -s "$TMP/inst.sh" ]; then
+    chmod +x "$TMP/inst.sh"; exec sh "$TMP/inst.sh"
+  fi
+  echo "No se ha podido descargar el instalador."
 }
 
 # ---------------- integracion web Merlin (patron del hub) ----------------
@@ -286,6 +298,7 @@ evento_web(){
     reonboard_*)  nodo_reonboard "$(echo "${ev#reonboard_}" | tr '_' '.')"; datos;;
     backup_*)     nodo_backup   "$(echo "${ev#backup_}"   | tr '_' '.')";;
     flash_*)      p=$(b64d "${ev#flash_}"); nodo_flash "${p%%|*}" "${p#*|}";;
+    cfgdest_*)    guardar_destino "$(b64d "${ev#cfgdest_}")"; datos;;
   esac
 }
 
