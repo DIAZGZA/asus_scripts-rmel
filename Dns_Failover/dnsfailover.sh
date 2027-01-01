@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.1"
+VERSION="0.1.2"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -235,12 +235,20 @@ datos(){
   salud && sal=1 || sal=0
   res=$(resolver)
   cat_json=$(catalogo | awk -F'|' '{printf "%s{\"k\":\"%s\",\"n\":\"%s\",\"campos\":\"%s\",\"pista\":\"%s\"}", (NR>1?",":""), $1,$2,$4,$5}')
+  logj=""; oIFS=$IFS; IFS='
+'
+  for line in $(tail -n 25 "$LOGF" 2>/dev/null); do
+    lts=${line%%|*}; lmsg=${line#*|}
+    logj="$logj${logj:+,}{\"ts\":$(N "$lts" 0),\"m\":\"$(esc "$lmsg")\"}"
+  done
+  IFS=$oIFS
   publicar "$PAGINA.json" <<FIN
 {"v":"$VERSION","ts":$ts,
 "catalogo":[$cat_json],
 "cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"localca_deploy":$(tconf localca_deploy 1)},
 "estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
 "localca":{"hay":$(lca_hay && echo 1 || echo 0),"dominio":"$(esc "$(lca_dominio)")"},
+"log":[$logj],
 "inadyn":$([ -x "$INADYN" ] && echo 1 || echo 0)}
 FIN
 }

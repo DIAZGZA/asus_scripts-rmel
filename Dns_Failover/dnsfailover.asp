@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.1"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.2"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -52,6 +52,7 @@
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div id="estado"></div>
 <div id="cfg"></div>
+<div id="reg"></div>
 <div id="pf_msg" role="status"></div>
 </div>
 </td></tr></table></td></tr></table></td>
@@ -139,11 +140,18 @@ function onProv(){
 	PF.id("c_e").style.display = (k === "gandi" || k === "custom") ? "" : "none";
 }
 
+function pintaLog(j){
+	var rows = (j.log || []).slice().reverse().map(function(l){
+		return '<div style="font-family:Consolas,monospace;font-size:12px;color:#c4cdd1;padding:2px 0;border-bottom:1px solid #2b3337">' + PF.e(PF.hora(l.ts, true)) + ' &nbsp; ' + PF.e(l.m) + '</div>';
+	}).join("");
+	PF.id("reg").innerHTML = '<details class="pf-dp"><summary>Registro ' + PF.ayuda("Últimas acciones del addon: publicaciones en el proveedor, conmutaciones primario↔respaldo, errores y avisos. Lo más reciente, arriba.") + '</summary><div class="pf-det">' + (rows || vac("Sin registro todavía. Configura un proveedor y pulsa «Probar ahora».")) + '</div></details>';
+}
 function pinta(j){
 	D = j;
 	PF.id("c").innerHTML = "DNS FaiLover v" + PF.e(j.v) + " · lectura " + PF.hora(j.ts);
 	pintaEstado(j);
 	pintaCfg(j);
+	pintaLog(j);
 }
 
 function guardar(){
