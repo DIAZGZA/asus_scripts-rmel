@@ -223,12 +223,15 @@ montar(){
   if [ "$am_webui_page" = none ]; then rmdir /tmp/panelmenu.lock; echo "No quedan huecos para páginas de addons."; return 1; fi
   cp "$DIR/$PAGINA" "/www/user/$am_webui_page"; chmod 644 "/www/user/$am_webui_page"
   echo "$PESTANA" > "/www/user/${am_webui_page%.asp}.title"
-  if [ -f /tmp/menuTree.js ]; then
-    umount "$MENU" 2>/dev/null
-    sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
-    sed -i "/index: \"menu_Adaptive\"/i {url: \"$am_webui_page\", tabName: \"$PESTANA\"}," /tmp/menuTree.js
-    mount -o bind /tmp/menuTree.js "$MENU"
-  fi
+  [ -f /tmp/menuTree.js ] || cp "$MENU" /tmp/menuTree.js
+  umount "$MENU" 2>/dev/null
+  sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
+  linea="{url: \"$am_webui_page\", tabName: \"$PESTANA\"},"
+  awk -v l="$linea" '{ if(!h && a && /url: "NULL"|Help & Support/){print l; h=1} print } /index: "menu_Addons"/{a=1}' /tmp/menuTree.js > "$TMP/menu"
+  grep -qF "$linea" "$TMP/menu" || awk -v l="$linea" '{print} !h && /Tools_OtherSettings\.asp/{print l; h=1}' /tmp/menuTree.js > "$TMP/menu"
+  if grep -qF "$linea" "$TMP/menu"; then cat "$TMP/menu" > /tmp/menuTree.js; else echo "No he encontrado dónde añadir la pestaña en el menú."; fi
+  rm -f "$TMP/menu"; chmod 644 /tmp/menuTree.js
+  mount -o bind /tmp/menuTree.js "$MENU"
   rmdir /tmp/panelmenu.lock
 }
 ganchos(){
@@ -241,7 +244,7 @@ ganchos(){
   done
 }
 en_amtm(){ [ -d /jffs/addons/amtm ] || return 0; touch "$AMTM"; grep -q "$YO" "$AMTM" || echo "$NOMBRE|$YO" >> "$AMTM"; }
-arranque(){ montar; cru l | grep -q "#$ID#" || cru a "$ID" "*/3 * * * * $YO cron #$ID#"; }
+arranque(){ montar; cru l | grep -q "#$ID#" || cru a "$ID" "*/3 * * * * $YO cron"; }
 cron(){ montar 2>/dev/null; datos; }
 
 instalar(){
