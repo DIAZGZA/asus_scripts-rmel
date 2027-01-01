@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.3"></script>
+<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.4"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -253,7 +253,7 @@ function informePDF(){
 	var logo = location.origin + "/user/aimeshrmel/logo.png";
 	var css = PF.css +
 		"body{background:#fff;margin:0;padding:20px;color:#1c2427}.pf{width:auto;color:#1c2427}" +
-		".rep-logo{width:100%;display:block;margin:0 0 18px}.rep-meta{color:#333;font-size:12px;margin:0 0 4px}.rep-meta .pf-band{background:#e5eef7;color:#245}" +
+		".rep-logo{display:block;margin:0 auto 14px;width:auto;height:auto;max-width:300px;max-height:86px}.rep-meta{color:#333;font-size:12px;margin:0 0 4px}.rep-meta .pf-band{background:#e5eef7;color:#245}" +
 		".pf h3,.pf b{color:#1c2427}.pf-q{color:#555}.pf-t th{color:#444}.pf-t th,.pf-t td{border-bottom:1px solid #ccc}" +
 		".pf-nodo{background:#fff;border:1px solid #999;color:#1c2427}.pf-nodo.off{opacity:1}.pf-dp{background:#f4f6f7}.pf-det{color:#1c2427}" +
 		".pf-acc,.pf input,.pf select,#pf_msg{display:none!important}.pf-nodo,.pf-dp,table{break-inside:avoid}.pf-dp>summary{cursor:default}";
