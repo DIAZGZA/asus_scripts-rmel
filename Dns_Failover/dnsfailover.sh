@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.0"
+VERSION="0.1.1"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -143,10 +143,8 @@ genera_inadyn(){
   fup=$(N "$(tconf forced_days 7)" 7)
   {
     echo "# generado por $NOMBRE $VERSION - no editar a mano"
-    echo "period      = 300"
+    echo "period        = 300"
     echo "forced-update = $((fup*86400))"
-    echo "cache-dir   = \"$ICache\""
-    echo "checkip-command = \"$YO checkip\""
     if [ "$prov" = custom ]; then
       echo "custom $host {"
       echo "  ddns-server = \"$(tconf custom_server '')\""
@@ -169,8 +167,9 @@ genera_inadyn(){
 # empuja via inadyn (una pasada). Devuelve 0 si ok.
 push_inadyn(){
   genera_inadyn || return 2
-  out=$("$INADYN" --once --foreground -1 --config "$IConf" 2>&1)
-  rc=$?; log "inadyn rc=$rc: $(printf '%s' "$out" | tail -1)"
+  # -1 (una pasada) -n (primer plano) -c (comando que decide la IP: primaria o respaldo)
+  out=$("$INADYN" -1 -n -f "$IConf" -c "$YO checkip" 2>&1)
+  rc=$?; log "inadyn rc=$rc: $(printf '%s' "$out" | grep -iE 'error|fail|success|updat' | tail -1)"
   return $rc
 }
 # driver propio: Gandi LiveDNS (PUT del registro A a la IP decidida)
@@ -217,6 +216,7 @@ watchdog(){
   if [ "$cambio" = 1 ] || [ "$est" != "$prev_est" ]; then
     publicar_ddns; rc=$?
     setstate ip "$nueva"; setstate estado "$est"; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"
+    setstate last_msg "$([ "$rc" = 0 ] && echo "Publicado ($est, IP $nueva)" || echo "Error al publicar (código $rc)")"
     if [ "$est" != "$prev_est" ]; then
       log "CONMUTACION: $prev_est -> $est (IP $nueva)"
       lca_estado "$est" "$nueva"; lca_desplegar
@@ -239,7 +239,7 @@ datos(){
 {"v":"$VERSION","ts":$ts,
 "catalogo":[$cat_json],
 "cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"localca_deploy":$(tconf localca_deploy 1)},
-"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1)},
+"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
 "localca":{"hay":$(lca_hay && echo 1 || echo 0),"dominio":"$(esc "$(lca_dominio)")"},
 "inadyn":$([ -x "$INADYN" ] && echo 1 || echo 0)}
 FIN
@@ -257,7 +257,18 @@ guardar_cfg(){
   log "configuracion guardada desde el panel"
 }
 # prueba: publica ahora y reporta
-probar(){ publicar_ddns; rc=$?; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"; log "prueba manual rc=$rc"; datos; }
+probar(){
+  prov=$(tconf prov ""); host=$(tconf host "")
+  if [ -z "$prov" ]; then setstate last_rc 9; setstate last_msg "Elige un proveedor y guarda la configuración antes de probar."; datos; return; fi
+  if [ -z "$host" ]; then setstate last_rc 9; setstate last_msg "Falta el Host/FQDN a actualizar."; datos; return; fi
+  publicar_ddns; rc=$?
+  case "$rc" in
+    0) m="Publicado correctamente en $prov (IP $(decidir_ip)).";;
+    2) m="Proveedor sin configurar.";;
+    *) m="El proveedor devolvió error (código $rc). Revisa usuario, clave/token y host.";;
+  esac
+  setstate last_ts "$(date +%s)"; setstate last_rc "$rc"; setstate last_msg "$m"; log "prueba manual rc=$rc"; datos
+}
 
 # ---------------- web / menu / cron / instalar ----------------
 evento_web(){

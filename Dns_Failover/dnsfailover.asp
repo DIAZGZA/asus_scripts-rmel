@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.0"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.1"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -75,8 +75,10 @@ function pintaEstado(j){
 	h += fi("IP pública (WAN) " + PF.ayuda("IP pública actual de este router, la que se publica normalmente."), PF.e(e.ip_publica || "–"));
 	h += fi("IP de respaldo " + PF.ayuda("IP a la que se conmuta el DNS si el primario cae (p. ej. la otra sede)."), PF.e(e.backup_ip || "– (sin definir)"));
 	h += '</div>';
-	h += '<div class="pf-q">El dominio resuelve ahora a: <b>' + PF.e(e.resuelve || "¿?") + '</b> &nbsp;·&nbsp; último cambio ' + PF.desde(e.last_ts) +
-		(e.last_rc === 0 ? ' ' + PF.pastilla("ok", "ok") : e.last_rc > 0 ? ' ' + PF.pastilla("error (" + e.last_rc + ")", "off") : '') + '</div>';
+	h += '<div class="pf-q">El host' + (j.cfg.host ? ' <b>' + PF.e(j.cfg.host) + '</b>' : '') + ' resuelve ahora a: <b>' + PF.e(e.resuelve || "— (rellena «Host / FQDN» abajo)") + '</b></div>';
+	h += '<div class="pf-q">Última publicación: ' + PF.desde(e.last_ts) +
+		(e.last_rc === 0 ? ' ' + PF.pastilla("ok", "ok") : e.last_rc > 0 ? ' ' + PF.pastilla("incidencia", "off") : '') +
+		(e.last_msg ? ' — ' + PF.e(e.last_msg) : '') + '</div>';
 	var av = [];
 	if(!j.cfg.prov) av.push({ n: "info", t: "Sin configurar", d: "Elige un proveedor DDNS y rellena sus datos abajo para empezar." });
 	if(!j.inadyn && j.cfg.prov && j.cfg.prov !== "gandi") av.push({ n: "critico", t: "Falta inadyn", d: "No encuentro /usr/sbin/inadyn en el router; casi todos los proveedores lo usan (Gandi no)." });
@@ -96,20 +98,30 @@ function pintaCfg(j){
 	var provOpts = [["", "— elige proveedor —"]].concat((j.catalogo || []).map(function(p){ return [p.k, p.n]; }));
 	var h = '<div class="pf-card"><h3>Configuración</h3>';
 	h += row("Modo", sel("f_modo", c.modo, [["ambos", "Ambos (redundancia + failover)"], ["redundancia", "Solo redundancia de proveedor"], ["failover", "Solo failover por salud"]]),
-		"Redundancia: publica tu IP en un 2º proveedor. Failover: si el primario cae, publica la IP de respaldo. Ambos: las dos cosas.");
-	h += row("Proveedor DDNS", sel("f_prov", c.prov, provOpts), "Proveedor del segundo DNS/DDNS. La mayoría usan inadyn; Gandi usa su API propia.");
+		"Qué hace el addon. REDUNDANCIA: mantiene tu IP pública también en un 2º proveedor, así si el DNS de tu proveedor principal se cae, el dominio sigue resolviendo. FAILOVER: vigila un objetivo y, si cae, publica la IP de respaldo (la otra sede). AMBOS (recomendado): las dos cosas a la vez. Empieza por «Ambos».");
+	h += row("Proveedor DDNS", sel("f_prov", c.prov, provOpts),
+		"El SEGUNDO proveedor donde se publicará tu IP (distinto del principal, para que haya redundancia real). Elige uno donde tengas cuenta; al elegirlo, abajo aparece una pista con qué poner en Usuario y Clave. Casi todos usan inadyn; Gandi usa su propia API.");
 	h += '<div id="pista" class="pf-q" style="margin:0 0 6px 160px"></div>';
-	h += row("Host / FQDN", inp("f_host", c.host, "p.ej. casa.tudominio.com"), "Nombre a actualizar en el proveedor (dominio o subdominio completo).");
-	h += '<div id="c_u">' + row("Usuario / ID / Zona", inp("f_cuser", c.cuser, ""), "Usuario, ID o zona según el proveedor (ver la pista de arriba).") + '</div>';
-	h += '<div id="c_p">' + row("Clave / Token / API key", inp("f_cpass", "", c.cpass ? "(guardada — escribe para cambiarla)" : "", "password"), "Contraseña, token o API key del proveedor. Se guarda solo en el router (600).") + '</div>';
-	h += '<div id="c_e">' + row("Extra (dominio Gandi / opciones)", inp("f_cextra", c.cextra, "Gandi: tu dominio. Custom: ddns-server=... etc."), "Gandi: el dominio base (tudominio.com). Custom/dyndns2: parámetros extra de inadyn.") + '</div>';
-	h += '<div style="margin:10px 0 4px;border-top:1px solid #4a5a58;padding-top:8px"><b>Failover por salud</b></div>';
-	h += row("Objetivo a vigilar", inp("f_health", c.health_host, "p.ej. https://casa.tudominio.com o 203.0.113.5"), "Qué se comprueba para saber si el primario está vivo: una URL, un host (ping) o host:puerto.");
-	h += row("Tipo de chequeo", sel("f_htype", c.health_type, [["url", "URL (HTTPS/HTTP)"], ["ping", "Ping"], ["port", "Puerto TCP (host:puerto)"]]), "Cómo se comprueba el objetivo.");
-	h += row("IP de respaldo", inp("f_backup", c.backup_ip, "IP pública de la otra sede (TRB)"), "IP a publicar cuando el primario cae. Normalmente la IP pública de la otra casa, que llega a los servicios por la VPN.");
-	h += row("IP primaria (opcional)", inp("f_primary", c.primary_ip, "vacío = IP WAN automática"), "Déjalo vacío para usar la IP pública actual del router. Fíjala solo si quieres forzar una IP primaria concreta.");
-	h += row("TTL (Gandi)", inp("f_ttl", c.ttl, "300"), "TTL del registro al usar Gandi. Más bajo = failover más rápido (pero más consultas).");
-	h += '<div class="pf-row"><label>Desplegar cert con LocalCA ' + PF.ayuda("Al conmutar, pide a LocalCA desplegar el certificado comodín y recargar Caddy en la sede de respaldo.") + '</label><input type="checkbox" id="f_lca"' + (j.cfg.localca_deploy == 1 ? " checked" : "") + (j.localca.hay ? "" : " disabled") + '/></div>';
+	h += row("Host / FQDN", inp("f_host", c.host, "p.ej. casa.tudominio.com"),
+		"El nombre DNS que este proveedor mantendrá apuntando a tu IP. Escríbelo COMPLETO (subdominio + dominio), p. ej. «casa.tudominio.com» o «tunombre.duckdns.org». Debe existir ya en el proveedor. Si usas LocalCA, lo normal es el mismo dominio del certificado.");
+	h += '<div id="c_u">' + row("Usuario / ID / Zona", inp("f_cuser", c.cuser, ""),
+		"El identificador de tu cuenta en el proveedor. Varía según cuál: en Cloudflare es la ZONA (tudominio.com); en No‑IP/Dynu/DynDNS tu USUARIO; en deSEC tu dominio. Mira la pista azul de arriba, que cambia con el proveedor elegido.") + '</div>';
+	h += '<div id="c_p">' + row("Clave / Token / API key", inp("f_cpass", "", c.cpass ? "(guardada — escribe para cambiarla)" : "", "password"),
+		"El secreto para actualizar: contraseña del servicio, TOKEN de API o API key, según el proveedor (lo generas en su web). En DuckDNS/dynv6/freemyip es el token; en Cloudflare un API Token con permiso Zona:DNS:Editar. Se guarda cifrado en el router (permisos 600) y el panel no lo vuelve a mostrar. Déjalo vacío para conservar el actual.") + '</div>';
+	h += '<div id="c_e">' + row("Extra (dominio Gandi / opciones)", inp("f_cextra", c.cextra, "Gandi: tu dominio base, p.ej. tudominio.com"),
+		"Solo para algunos: en GANDI escribe aquí tu dominio base (tudominio.com) — el addon calcula el nombre del registro a partir del Host. En «Personalizado (dyndns2)» pon los parámetros de inadyn (p. ej. ddns-server=..., ddns-path=...). En el resto, déjalo vacío.") + '</div>';
+	h += '<div style="margin:10px 0 4px;border-top:1px solid #4a5a58;padding-top:8px"><b>Failover por salud</b> <span class="pf-q">(solo en modo Failover o Ambos)</span></div>';
+	h += row("Objetivo a vigilar", inp("f_health", c.health_host, "p.ej. https://casa.tudominio.com o 203.0.113.5"),
+		"Qué se comprueba cada 5 min para saber si el PRIMARIO sigue vivo. Pon algo que SOLO responda si la sede principal está en pie: su URL pública (https://...), su IP, o host:puerto. Si este objetivo falla varias veces, se conmuta a la IP de respaldo. Truco: para failover entre 2 casas, vigila la OTRA casa desde cada router.");
+	h += row("Tipo de chequeo", sel("f_htype", c.health_type, [["url", "URL (HTTPS/HTTP)"], ["ping", "Ping"], ["port", "Puerto TCP (host:puerto)"]]),
+		"Cómo se comprueba el objetivo. URL: pide la página (vale para servicios web, ignora el certificado). PING: responde al ping ICMP (rápido, pero algunos ISP lo bloquean). PUERTO: intenta abrir host:puerto TCP (p. ej. 443). Elige el que refleje mejor «el servicio funciona».");
+	h += row("IP de respaldo", inp("f_backup", c.backup_ip, "IP pública de la otra sede (TRB)"),
+		"La IP a la que se conmuta el DNS cuando el primario cae. Normalmente la IP PÚBLICA de tu otra casa, que alcanza los servicios de la caída por la VPN. Si la dejas vacía no hay a dónde conmutar (el failover no hará nada).");
+	h += row("IP primaria (opcional)", inp("f_primary", c.primary_ip, "vacío = IP WAN automática"),
+		"La IP que se publica cuando todo va bien. Déjala VACÍA para usar automáticamente la IP pública (WAN) de este router — es lo habitual. Rellénala solo si quieres forzar una IP primaria fija (p. ej. IP estática o la de otro equipo).");
+	h += row("TTL (Gandi)", inp("f_ttl", c.ttl, "300"),
+		"Tiempo de vida del registro DNS en segundos, SOLO cuando el proveedor es Gandi. Más bajo (p. ej. 120‑300) = la conmutación se propaga antes, pero genera más consultas DNS. 300 es un buen punto medio.");
+	h += '<div class="pf-row"><label>Desplegar cert con LocalCA ' + PF.ayuda("Si está marcado, al conmutar a la sede de respaldo el addon le pide a LocalCA que despliegue el certificado comodín y recargue Caddy allí, para que HTTPS siga siendo válido. Requiere tener LocalCA instalado (si no, sale en gris).") + '</label><input type="checkbox" id="f_lca"' + (j.cfg.localca_deploy == 1 ? " checked" : "") + (j.localca.hay ? "" : " disabled") + '/></div>';
 	h += '<div style="margin-top:10px"><input type="button" class="button_gen" id="b_save" value="Guardar configuración"/> <input type="button" class="button_gen" id="b_test" value="Probar ahora"/></div>';
 	h += '</div>';
 	PF.id("cfg").innerHTML = h;
@@ -164,6 +176,8 @@ function buscarAct(){
 }
 
 function inicio(){
+	show_menu();
+	document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
 	PF.id("b_act").onclick = carga;
 	PF.id("b_upd").onclick = buscarAct;
 	carga();

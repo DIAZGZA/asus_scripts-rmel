@@ -4,7 +4,7 @@ var PF = {
 	id: function(i){ return document.getElementById(i); },
 	n: function(v, d){ return v === null || v === undefined ? "–" : Number(v).toFixed(d || 0).replace(".", ","); },
 	hora: function(t, dia){ if(!t) return "–"; var d = new Date(t * 1000), z = function(x){ return (x < 10 ? "0" : "") + x; }; return (dia ? z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " : "") + z(d.getHours()) + ":" + z(d.getMinutes()); },
-	desde: function(t){ if(!t) return "nunca"; var s = Math.floor(Date.now() / 1000) - t; if(s < 60) return "hace " + s + " s"; if(s < 3600) return "hace " + Math.floor(s / 60) + " min"; if(s < 86400) return "hace " + Math.floor(s / 3600) + " h"; return "hace " + Math.floor(s / 86400) + " d"; },
+	desde: function(t){ if(!t) return "nunca"; var s = Math.floor(Date.now() / 1000) - t; if(s < 8) return "hace un momento"; if(s < 60) return "hace " + s + " s"; if(s < 3600) return "hace " + Math.floor(s / 60) + " min"; if(s < 86400) return "hace " + Math.floor(s / 3600) + " h"; return "hace " + Math.floor(s / 86400) + " d"; },
 	marca: { critico: ["✕", "Crítico"], aviso: ["!", "Aviso"], info: ["i", "Info"], ok: ["✓", "Bien"] },
 	avisos: function(l, vacio){
 		if(!l || !l.length) return '<div class="pf-a ok"><b class="pf-m">✓</b><div>' + PF.e(vacio) + '</div></div>';
