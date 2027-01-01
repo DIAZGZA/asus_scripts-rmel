@@ -32,8 +32,8 @@ PORTS=$(for d in /sys/class/net/eth*; do
     "$(N "$(cat "$s/rx_bytes" 2>/dev/null)")" "$(N "$(cat "$s/tx_bytes" 2>/dev/null)")"
 done | sed 's/^,//')
 
-# ---- map puerto_bridge -> ifname (para el FDB) ----
-PMAP=$(for b in /sys/class/net/br0/brif/*; do [ -d "$b" ] || continue; printf '%s:%s ' "$(cat "$b/port_no" 2>/dev/null)" "$(basename "$b")"; done)
+# ---- map puerto_bridge -> ifname (para el FDB). port_no viene en hex (0x..), brctl lo da en decimal ----
+PMAP=$(for b in /sys/class/net/br0/brif/*; do [ -d "$b" ] || continue; pn=$(cat "$b/port_no" 2>/dev/null); [ -n "$pn" ] || continue; pn=$((pn)) 2>/dev/null; printf '%s:%s ' "$pn" "$(basename "$b")"; done)
 portif(){ for kv in $PMAP; do [ "${kv%%:*}" = "$1" ] && { printf '%s' "${kv#*:}"; return; }; done; }
 arpip(){ awk -v m="$1" 'NR>1 && tolower($4)==tolower(m){print $1; exit}' /proc/net/arp 2>/dev/null; }
 
@@ -60,7 +60,9 @@ WC=$( { wifi "$W24" 2.4G; wifi "$W5" 5G; wifi "$W6" 6G; } | sed 's/^,//')
 
 # ---- clientes cableados (FDB en puertos fisicos, no-wifi, no-local) ----
 WIRED=$(brctl showmacs br0 2>/dev/null | awk 'NR>1 && $3=="no"{print $1" "$2}' | while read -r pno mac; do
-  ifn=$(portif "$pno"); case "$ifn" in ""|"$W24"|"$W5"|"$W6") continue;; esac
+  ifn=$(portif "$pno")
+  case "$ifn" in eth[0-9]|eth[0-9][0-9]) ;; *) continue;; esac   # solo puertos fisicos (excluye wl0.x y radios no-eth)
+  case "$ifn" in "$W24"|"$W5"|"$W6") continue;; esac             # excluye el puerto del radio (backhaul WiFi)
   printf ',{"mac":"%s","ip":"%s","port":"%s"}' "$(e "$mac")" "$(e "$(arpip "$mac")")" "$(e "$ifn")"
 done | sed 's/^,//')
 
