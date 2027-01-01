@@ -113,7 +113,13 @@ decidir_ip(){
 }
 
 # ---------------- integracion LocalCA ----------------
-lca_dominio(){ [ -f "$LCA_DOMAIN" ] && sed -n '1p' "$LCA_DOMAIN" 2>/dev/null | tr -d ' \r\n'; }
+lca_dominio(){
+  d=""
+  [ -f "$LCA_DOMAIN" ] && d=$(sed -n '1p' "$LCA_DOMAIN" 2>/dev/null | tr -d ' \r\n')
+  [ -n "$d" ] || d=$(ls -1 "$LCA_DIR/acme" 2>/dev/null | grep '\.' | grep -vE 'account|acme\.sh|completion|\.conf$' | sed 's/_ecc$//' | head -1)
+  [ -n "$d" ] || d=$(nvram get ddns_hostname_x 2>/dev/null | tr -d ' \r\n')
+  printf '%s' "$d"
+}
 lca_hay(){ [ -d "$LCA_DIR" ]; }
 # al conmutar de estado: pide a LocalCA desplegar el cert y recargar el proxy
 lca_desplegar(){
@@ -324,7 +330,7 @@ FIN
 cron(){ cru a "$ID" "*/5 * * * * $YO watchdog" 2>/dev/null; }
 en_amtm(){ :; }
 arranque(){ montar; }
-instalar(){ ganchos; cron; montar; datos; echo "$NOMBRE $VERSION instalado. Abre la pestana \302\253$PESTANA\302\273 en la interfaz del router."; }
+instalar(){ ganchos; cron; montar; datos; echo "$NOMBRE $VERSION instalado. Abre la pestana «$PESTANA» en la interfaz del router."; }
 desinstalar(){
   cru d "$ID" 2>/dev/null
   quitar_menu
