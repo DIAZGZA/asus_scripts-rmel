@@ -6,7 +6,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.5"
+VERSION="0.1.6"
 NOMBRE="AiMesh Rmel"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Aimesh_Rmel"
 ID="aimeshrmel"
@@ -66,6 +66,14 @@ nodos_ips(){
 nodo_cmd(){ ip="$1"; shift; DROPBEAR_PASSWORD="$(creds_pass)" dbclient -y -y -p "$SSHP" "$(creds_user)@$ip" "$@" 2>/dev/null; }
 # lanza el agente en el nodo y devuelve su JSON
 nodo_agente(){ DROPBEAR_PASSWORD="$(creds_pass)" dbclient -y -y -p "$SSHP" "$(creds_user)@$1" "sh -s" < "$DIR/nodeagent.sh" 2>/dev/null; }
+# recuerda los nodos que han estado en la malla (para reconocer los que se salen pero siguen accesibles)
+vistos_add(){ # $1=mac(minusculas)  $2=ip  $3=modelo
+  [ -n "$1" ] || return 0
+  touch "$DIR/vistos.conf"
+  grep -vi "^$1|" "$DIR/vistos.conf" > "$DIR/vistos.t" 2>/dev/null; mv "$DIR/vistos.t" "$DIR/vistos.conf" 2>/dev/null
+  printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$DIR/vistos.conf"
+  tail -n 16 "$DIR/vistos.conf" > "$DIR/vistos.t" 2>/dev/null && mv "$DIR/vistos.t" "$DIR/vistos.conf"
+}
 
 # ---------------- acciones sobre un nodo ----------------
 accion_res(){ ts=$(date +%s); log "$1 $2 -> $3"; publicar accion.json <<FIN
@@ -171,17 +179,33 @@ datos(){
   sembrar_creds
   # MAC conocidas del propio mesh (router + nodos) para separar backhaul de clientes
   meshmacs=" $(nvram get lan_hwaddr | tr 'A-Z' 'a-z') "
-  nodes=""; non=0; noff=0
+  nodes=""; non=0; noff=0; nfuera=0; actuales=" "
   for ip in $(nodos_ips); do
+    actuales="$actuales$ip "
     aj=""; online=0
     if creds_ok; then aj=$(nodo_agente "$ip"); fi
     if printf '%s' "$aj" | grep -q '"model"'; then online=1; non=$((non+1)); else online=0; noff=$((noff+1)); fi
     if [ "$online" = 1 ]; then
-      nodes="$nodes${nodes:+,}{\"ip\":\"$(esc "$ip")\",\"online\":1,\"d\":$aj}"
+      vmac=$(printf '%s' "$aj" | grep -o '"mac":"[^"]*"' | head -1 | cut -d'"' -f4 | tr 'A-Z' 'a-z')
+      vmdl=$(printf '%s' "$aj" | grep -o '"model":"[^"]*"' | head -1 | cut -d'"' -f4)
+      vistos_add "$vmac" "$ip" "$vmdl"
+      nodes="$nodes${nodes:+,}{\"ip\":\"$(esc "$ip")\",\"online\":1,\"fuera\":0,\"d\":$aj}"
     else
-      nodes="$nodes${nodes:+,}{\"ip\":\"$(esc "$ip")\",\"online\":0,\"d\":null}"
+      nodes="$nodes${nodes:+,}{\"ip\":\"$(esc "$ip")\",\"online\":0,\"fuera\":0,\"d\":null}"
     fi
   done
+  # nodos que estuvieron en la malla, ya no salen en asus_device_list, pero siguen accesibles -> "fuera de la malla"
+  if creds_ok && [ -f "$DIR/vistos.conf" ]; then
+    while IFS='|' read -r vmac vip vmdl; do
+      [ -n "$vip" ] || continue
+      case "$actuales" in *" $vip "*) continue;; esac       # ya esta en la malla este ciclo
+      ping -c1 -W1 "$vip" >/dev/null 2>&1 || continue        # ya no responde -> no se muestra
+      aj=$(nodo_agente "$vip")
+      printf '%s' "$aj" | grep -q '"model"' || continue      # el agente no contesta
+      nfuera=$((nfuera+1))
+      nodes="$nodes${nodes:+,}{\"ip\":\"$(esc "$vip")\",\"online\":1,\"fuera\":1,\"d\":$aj}"
+    done < "$DIR/vistos.conf"
+  fi
   # firmwares .pkgtb disponibles en el USB (para la pestania de actualizar)
   fwdir=$(tconf fwdir ""); [ -z "$fwdir" ] && fwdir=$(ls -d /tmp/mnt/*/ 2>/dev/null | head -1)
   fwlist=""
@@ -197,7 +221,7 @@ datos(){
 "router":{"ip":"$(esc "$rip")","model":"$(esc "$rmodel")","fw":"$(esc "$rfw")","up":$rup},
 "ssid":{"g24":"$(esc "$ssid24")","g5":"$(esc "$ssid5")","g6":"$(esc "$ssid6")"},
 "capmacs":"$(esc "$capmacs")",
-"resumen":{"on":$non,"off":$noff},
+"resumen":{"on":$non,"off":$noff,"fuera":$nfuera},
 "creds":$(creds_ok && echo 1 || echo 0),
 "destino":{"smb":$dst_smb,"ftp":$dst_ftp,"fwdir":"$(esc "$fwdir")"},
 "destinocfg":{"smb_unc":"$(esc "$(tconf smb_unc '')")","smb_user":"$(esc "$(tconf smb_user '')")","smb_path":"$(esc "$(tconf smb_path '')")","smb_pass":$([ -n "$(tconf smb_pass '')" ] && echo 1 || echo 0),"ftp_host":"$(esc "$(tconf ftp_host '')")","ftp_user":"$(esc "$(tconf ftp_user '')")","ftp_path":"$(esc "$(tconf ftp_path '')")","ftp_pass":$([ -n "$(tconf ftp_pass '')" ] && echo 1 || echo 0)},

@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.5"></script>
+<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.6"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -70,7 +70,14 @@ function band(b){ return '<span class="pf-band">' + PF.e(b) + '</span>'; }
 function pintaPuertos(ports){
 	var fis = ports.filter(function(p){ return p.wifi === 0; });
 	if(!fis.length) return vac("Sin puertos Ethernet.");
-	return PF.tabla(["Puerto","Estado","Velocidad","RX paq.","TX paq.","Errores","Colisiones"],
+	return PF.tabla([
+			PF.th("Puerto", "Interfaz física del nodo (ethX). eth0 suele ser la WAN; el resto, puertos LAN."),
+			PF.th("Estado", "Si el puerto tiene enlace activo (up) o no (down)."),
+			PF.th("Velocidad", "Velocidad negociada del enlace físico. 1000 Mb/s = Gigabit; 100 o menos indica cable/puerto limitado."),
+			PF.th("RX paq.", "Paquetes recibidos por el puerto desde que arrancó el nodo."),
+			PF.th("TX paq.", "Paquetes enviados por el puerto desde que arrancó el nodo."),
+			PF.th("Errores", "Paquetes con error al recibir o enviar. Si este número sube, revisa el cable o el puerto."),
+			PF.th("Colisiones", "Colisiones detectadas en el puerto. En Gigabit full-dúplex debería ser 0.")],
 		fis.map(function(p){
 			var up = p.op === "up";
 			return [p["if"],
@@ -85,7 +92,15 @@ function pintaPuertos(ports){
 function pintaWifi(wifi, caps, soloBackhaul){
 	var rows = wifi.filter(function(w){ return soloBackhaul === (caps.indexOf(w.mac.toLowerCase()) >= 0); });
 	if(!rows.length) return null;
-	return PF.tabla(["Equipo","Banda","Enlace ↓/↑","RSSI","Conectado","RX paq./bytes","TX paq./bytes","Reint."],
+	return PF.tabla([
+			PF.th("Equipo", "Dispositivo conectado por WiFi a este nodo: su IP y, debajo, su dirección MAC."),
+			PF.th("Banda", "Banda WiFi por la que está asociado: 2,4 GHz (más alcance) o 5/6 GHz (más velocidad)."),
+			PF.th("Enlace ↓/↑", "Velocidad del último paquete recibido (↓) y enviado (↑). Es la tasa física del enlace WiFi, no el tráfico real de datos."),
+			PF.th("RSSI", "Nivel de señal recibida del dispositivo (dBm). Cuanto más cerca de 0, mejor: −50 excelente, −70 justo, por debajo de −80 malo."),
+			PF.th("Conectado", "Tiempo que el dispositivo lleva asociado de forma continua a este nodo."),
+			PF.th("RX paq./bytes", "Datos recibidos DEL dispositivo (paquetes y bytes) desde que se asoció."),
+			PF.th("TX paq./bytes", "Datos enviados AL dispositivo (paquetes y bytes) desde que se asoció."),
+			PF.th("Reint.", "Reintentos de transmisión WiFi hacia el dispositivo. Muchos reintentos indican interferencias o señal débil.")],
 		rows.map(function(w){
 			return [{ html: PF.e(w.ip || w.mac) + (w.ip ? '<div class="pf-q">' + PF.e(w.mac) + '</div>' : '') },
 				{ html: band(w.band) },
@@ -100,12 +115,20 @@ function pintaWifi(wifi, caps, soloBackhaul){
 /* clientes cableados (presencia + puerto) */
 function pintaWired(wired){
 	if(!wired.length) return null;
-	return PF.tabla(["Equipo","MAC","Puerto"],
+	return PF.tabla([
+			PF.th("Equipo", "Dispositivo cableado detectado tras este nodo (su IP, si se conoce)."),
+			PF.th("MAC", "Dirección física (MAC) del dispositivo cableado."),
+			PF.th("Puerto", "Puerto del nodo por el que se ve al dispositivo (número de la tabla de direcciones del switch).")],
 		wired.map(function(w){ return [w.ip || "–", { html: PF.pastilla(w.mac, "mono") }, { html: PF.pastilla(w.port, "mono") }]; }));
 }
 function pintaUsb(usb, svc, ent){
 	var h = "";
-	h += usb.length ? PF.tabla(["Dispositivo","Montaje","Formato","Tamaño","Usado"],
+	h += usb.length ? PF.tabla([
+			PF.th("Dispositivo", "Partición del almacenamiento USB conectado al nodo (p. ej. /dev/sda1)."),
+			PF.th("Montaje", "Ruta del nodo donde está montada la partición."),
+			PF.th("Formato", "Sistema de ficheros de la partición (ext2/3/4, NTFS, FAT, exFAT…)."),
+			PF.th("Tamaño", "Capacidad total de la partición."),
+			PF.th("Usado", "Espacio ocupado y porcentaje de uso de la partición.")],
 		usb.map(function(u){ return [{ html: PF.pastilla(u.dev, "mono") }, u.mp, u.fs, u.size, u.used + " (" + u.pct + ")"]; })) : vac("Sin almacenamiento USB montado.");
 	h += '<div class="pf-q" style="margin-top:6px">Entware /opt: ' + (ent ? "sí" : "no") +
 		' · Servicios activos: ' + (svc && svc.length ? svc.map(PF.e).join(", ") : "–") + '</div>';
@@ -115,11 +138,11 @@ function pintaUsb(usb, svc, ent){
 /* una tarjeta de nodo */
 function pintaNodo(nd, caps, fwlist){
 	var ipu = nd.ip.replace(/\./g, "_");
-	var h = '<div class="pf-nodo' + (nd.online ? "" : " off") + '">';
+	var h = '<div class="pf-nodo' + (nd.fuera ? " fuera" : nd.online ? "" : " off") + '">';
 	var d = nd.d;
 	h += '<div class="pf-nh">';
 	if(nd.online){
-		h += '<b>' + PF.e(d.model) + '</b>' + PF.pastilla("online", "ok") +
+		h += '<b>' + PF.e(d.model) + '</b>' + (nd.fuera ? PF.pastilla("fuera de la malla", "aviso") : PF.pastilla("online", "ok")) +
 			'<span class="pf-q">' + PF.e(nd.ip) + ' · FW ' + PF.e(d.fw) + ' · encendido ' + PF.tiempo(d.up) +
 			(d.temp ? ' · ' + d.temp + '°C' : '') + '</span>';
 	} else {
@@ -130,6 +153,8 @@ function pintaNodo(nd, caps, fwlist){
 		'<input type="button" class="button_gen" value="Re-onboard" onclick="accReonboard(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\')"/>' +
 		'<input type="button" class="button_gen" value="Backup" onclick="accBackup(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\')"/>' +
 		'</span></div>';
+
+	if(nd.fuera){ h += '<div class="pf-a aviso" style="margin:2px 0 8px"><b class="pf-m" title="Aviso">!</b><div><b>Este nodo está accesible pero se ha salido de la malla AiMesh.</b><br>Sigue respondiendo por SSH, pero el router ya no lo reconoce como nodo (normalmente por caída del backhaul). Pulsa <b>Re-onboard</b> para reintegrarlo a la malla.</div></div>'; }
 
 	if(!nd.online){ h += '<div class="pf-q">El nodo no responde por SSH. Comprueba que está encendido, enlazado y que las credenciales son correctas.</div></div>'; return h; }
 
@@ -200,7 +225,8 @@ function pinta(j){
 	D = j;
 	var caps = (j.capmacs || "").split(/\s+/).filter(Boolean);
 	PF.id("c").textContent = "AiMesh Rmel v" + j.v + "  ·  " + j.router.model + "  ·  FW " + j.router.fw + "  ·  " +
-		j.resumen.on + " nodo(s) en línea / " + j.resumen.off + " sin acceso  ·  lectura " + PF.hora(j.ts);
+		j.resumen.on + " nodo(s) en línea / " + j.resumen.off + " sin acceso" +
+		(j.resumen.fuera ? " / " + j.resumen.fuera + " fuera de la malla" : "") + "  ·  lectura " + PF.hora(j.ts);
 	PF.id("cab2").innerHTML = "Red mesh — SSID por banda:&nbsp; " +
 		band("2,4 GHz") + " " + PF.e(j.ssid.g24 || "–") + " &nbsp;&nbsp; " +
 		band("5 GHz") + " " + PF.e(j.ssid.g5 || "–") +
@@ -256,7 +282,7 @@ function informePDF(){
 		"body{background:#fff;margin:0;color:#1c2427}" +
 		/* marca de agua: logo transparente, centrado en cada pagina, girado 45 grados a la derecha */
 		".rep-wm{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;z-index:0}" +
-		".rep-wm img{width:62%;max-width:560px;opacity:.08;transform:rotate(45deg)}" +
+		".rep-wm img{width:62%;max-width:560px;opacity:.16;transform:rotate(45deg)}" +
 		/* encabezado de pagina (se repite en cada hoja) */
 		".rep-header{position:fixed;top:0;left:0;right:0;height:2.2cm;display:flex;align-items:center;gap:14px;box-sizing:border-box;background:#fff;border-bottom:1.5px solid #bbb;z-index:2}" +
 		".rep-header img{height:1.5cm;width:auto;flex:none}.rep-hmeta{font-size:10.5px;color:#333;line-height:1.4}.rep-hmeta .pf-band{background:#e5eef7;color:#245}" +
@@ -265,7 +291,7 @@ function informePDF(){
 		".pf h3,.pf b{color:#1c2427}.pf-q{color:#555}.pf-t th{color:#444}.pf-t th,.pf-t td{border-bottom:1px solid #ccc}" +
 		".pf-nodo{background:transparent;border:1px solid #999;color:#1c2427}.pf-nodo.off{opacity:1}.pf-dp{background:transparent}.pf-det{color:#1c2427}" +
 		".pf-p{background:rgba(120,130,135,.18);color:#1c2427}.pf-p.ok{background:rgba(47,107,71,.22)}.pf-p.off{background:rgba(107,47,47,.22)}.pf-p.aviso{background:rgba(138,101,22,.22)}.pf-p.mono{background:rgba(43,51,55,.12)}.pf-band{background:rgba(40,80,120,.15);color:#245}" +
-		".pf-acc,.pf input,.pf select,#pf_msg{display:none!important}.pf-nodo,.pf-dp,table{break-inside:avoid}.pf-dp>summary{cursor:default}";
+		".pf-acc,.pf input,.pf select,#pf_msg,.pf-i{display:none!important}.pf-nodo,.pf-dp,table{break-inside:avoid}.pf-dp>summary{cursor:default}";
 	var meta = PF.e(PF.id("c").textContent) + '<br>' + PF.id("cab2").innerHTML;
 	var body =
 		'<div class="rep-wm"><img src="' + logo + '" alt=""/></div>' +

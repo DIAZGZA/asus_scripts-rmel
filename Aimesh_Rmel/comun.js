@@ -22,9 +22,13 @@ var PF = {
 		}).join("");
 	},
 	tabla: function(cab, filas){
-		var h = '<table class="pf-t pf-tb"><tr>' + cab.map(function(c){ return '<th>' + PF.e(c) + '</th>'; }).join("") + '</tr>';
+		var h = '<table class="pf-t pf-tb"><tr>' + cab.map(function(c){ return '<th>' + (c && c.html ? c.html : PF.e(c)) + '</th>'; }).join("") + '</tr>';
 		return h + filas.map(function(r){ return '<tr>' + r.map(function(c){ return '<td>' + (c && c.html ? c.html : PF.e(c)) + '</td>'; }).join("") + '</tr>'; }).join("") + '</table>';
 	},
+	/* cabecera con globo de ayuda:  th( "Etiqueta", "explicación" ) -> {html:...} para PF.tabla */
+	th: function(txt, tip){ return { html: PF.e(txt) + PF.ayuda(tip) }; },
+	/* globo de información (ⓘ); el texto sale al pasar el ratón o con foco de teclado */
+	ayuda: function(t){ return '<span class="pf-i" tabindex="0" role="img" aria-label="ayuda" data-tip="' + PF.e(t) + '">i</span>'; },
 	pastilla: function(txt, cls){ return '<span class="pf-p ' + (cls || "") + '">' + PF.e(txt) + '</span>'; },
 	leer: function(f, ok, mal){
 		var x = new XMLHttpRequest(); x.open("GET", "/user/aimeshrmel/" + f + "?_=" + Date.now());
@@ -43,7 +47,9 @@ var PF = {
 		".pf-t{width:100%;border-collapse:collapse}.pf-t th,.pf-t td{border-bottom:1px solid #566368;padding:5px 2px;text-align:left;font-weight:normal;vertical-align:top}.pf-t th{color:#c4cdd1}.pf-tb td{font-family:Consolas,monospace;font-size:12px}" +
 		".pf-p{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#566368;color:#fff}.pf-p.ok{background:#2f6b47}.pf-p.aviso{background:#8a6516}.pf-p.off{background:#6b2f2f}.pf-p.mono{font-family:Consolas,monospace;background:#2b3337}" +
 		".pf-vacio{background:#3a454a;padding:16px;text-align:center;color:#c4cdd1;border-radius:3px}#pf_msg{color:#f5c04a;min-height:18px;margin-top:6px}.pf input[disabled]{opacity:.6}" +
-		".pf-nodo{background:#34403f;border:1px solid #4a5a58;border-radius:5px;padding:12px 14px;margin:10px 0}.pf-nodo.off{opacity:.7;border-color:#6b2f2f}.pf-nh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.pf-nh b{font-size:15px}.pf-acc{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}" +
+		".pf-i{display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;border-radius:50%;background:#566368;color:#dfe7ea;font:italic bold 10px Georgia,'Times New Roman',serif;cursor:help;margin-left:4px;position:relative;vertical-align:middle}.pf-i:hover,.pf-i:focus{background:#8fbde8;color:#1c2427;outline:none}" +
+		".pf-i:hover::after,.pf-i:focus::after{content:attr(data-tip);position:absolute;left:50%;bottom:160%;transform:translateX(-50%);width:210px;background:#1c2427;color:#eef3f5;border:1px solid #66757c;border-radius:5px;padding:7px 9px;font:normal 11px/1.4 Arial,Helvetica,sans-serif;text-align:left;white-space:normal;z-index:60;box-shadow:0 3px 10px rgba(0,0,0,.45);pointer-events:none}" +
+		".pf-nodo{background:#34403f;border:1px solid #4a5a58;border-radius:5px;padding:12px 14px;margin:10px 0}.pf-nodo.off{opacity:.7;border-color:#6b2f2f}.pf-nodo.fuera{border-color:#8a6516;box-shadow:0 0 0 1px #8a6516 inset}.pf-nh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.pf-nh b{font-size:15px}.pf-acc{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}" +
 		".pf-dp{background:#3a454a;border-radius:3px;margin:6px 0}.pf-dp>summary{list-style:none;cursor:pointer;padding:8px 11px;display:flex;align-items:center;gap:8px}.pf-dp>summary::-webkit-details-marker{display:none}.pf-dp>summary::before{content:'\\25B8';color:#8fbde8;font-size:11px}.pf-dp[open]>summary::before{content:'\\25BE'}.pf-det{padding:2px 12px 12px 14px}" +
 		".pf-head{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff;margin:2px 0 4px}.pf-head:hover .pf-head-t{text-decoration:underline}.pf-head svg{flex:none}.pf-head-t{display:block;font-size:20px;font-weight:bold;color:#fff;line-height:1.15}.pf-head-s{display:block;font-size:11px;color:#8fbde8;margin-top:2px}" +
 		".pf-band{display:inline-block;font-size:11px;padding:0 6px;border-radius:3px;background:#2b3337;color:#8fbde8;margin-right:4px}#printhdr{display:none}" +
