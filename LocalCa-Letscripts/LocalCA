@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.5.0"
+readonly SCRIPT_VERSION="v0.6.0"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -1116,6 +1116,115 @@ Startup(){
 }
 
 #############################################
+##   Publicacion web del rootCA (ca.<dom>) ##
+#############################################
+# Sirve el rootCA en https://ca.<dominio>/ (pagina + /rootCA.crt) detras de
+# Caddy (cert Let's Encrypt), con un lighttpd propio en 127.0.0.1:8088 y MIME
+# x-x509-ca-cert para que iOS ofrezca instalarlo. Reproducible e idempotente.
+CASTATIC_DIR="$CADDY_DIR/castatic"
+CASTATIC_PORT="8088"
+CASTATIC_PID="/opt/var/run/castatic-lighttpd.pid"
+SERVICES_START="/jffs/scripts/services-start"
+LIGHTTPD_BIN="/opt/sbin/lighttpd"
+OPKG_BIN="/opt/bin/opkg"
+
+CaStatic_Start(){
+	[ -x "$LIGHTTPD_BIN" ] || return 1
+	[ -f "$CASTATIC_PID" ] && kill "$(cat "$CASTATIC_PID" 2>/dev/null)" 2>/dev/null
+	sleep 1
+	"$LIGHTTPD_BIN" -f "$CASTATIC_DIR/lighttpd.conf"
+}
+
+# capublish {on|off|status}
+Caddy_PublishCA(){
+	Create_Dirs
+	base="$(Base_Domain)"
+	case "${1:-on}" in
+	off)
+		Caddy_Del ca "$base" >/dev/null 2>&1
+		[ -f "$CASTATIC_PID" ] && kill "$(cat "$CASTATIC_PID" 2>/dev/null)" 2>/dev/null
+		if [ -f "$SERVICES_START" ]; then
+			grep -v 'castatic-CA' "$SERVICES_START" > "$SERVICES_START.tmp" 2>/dev/null && mv -f "$SERVICES_START.tmp" "$SERVICES_START"
+			chmod 755 "$SERVICES_START"
+		fi
+		Write_WebData
+		Print_Output true "$PASS" "Descarga del rootCA retirada (ca.$base)."
+		return 0 ;;
+	status)
+		run="no"; [ -f "$CASTATIC_PID" ] && kill -0 "$(cat "$CASTATIC_PID" 2>/dev/null)" 2>/dev/null && run="si"
+		has="no"; [ -f "$CADDY_ROUTES" ] && awk -F'|' -v b="$base" '{rd=($7==""?b:$7); if($1=="ca" && rd==b) f=1} END{exit f?0:1}' "$CADDY_ROUTES" && has="si"
+		echo "lighttpd=$run ruta_ca=$has url=https://ca.$base/"
+		return 0 ;;
+	esac
+
+	# --- on ---
+	if [ ! -f "$CA_DIR/rootCA.crt" ]; then
+		Print_Output true "$ERR" "No hay CA raiz; ejecuta 'cainit' antes de publicarla."
+		return 1
+	fi
+	if [ ! -x "$LIGHTTPD_BIN" ]; then
+		Print_Output true "$INFO" "Instalando lighttpd (Entware)..."
+		[ -x "$OPKG_BIN" ] && "$OPKG_BIN" update >/dev/null 2>&1 && "$OPKG_BIN" install lighttpd >/dev/null 2>&1
+	fi
+	if [ ! -x "$LIGHTTPD_BIN" ]; then
+		Print_Output true "$ERR" "No se pudo instalar lighttpd (revisa Entware/opkg)."
+		return 1
+	fi
+	# El lighttpd por defecto de Entware arrancaria en :80 (choca con el router): desactivarlo
+	if [ -f /opt/etc/init.d/S80lighttpd ]; then
+		/opt/etc/init.d/S80lighttpd stop >/dev/null 2>&1
+		mv -f /opt/etc/init.d/S80lighttpd /opt/etc/init.d/S80lighttpd.disabled 2>/dev/null
+	fi
+	mkdir -p "$CASTATIC_DIR/www" /opt/var/run /opt/var/log
+	cp -f "$CA_DIR/rootCA.crt" "$CASTATIC_DIR/www/rootCA.crt"
+	chmod 644 "$CASTATIC_DIR/www/rootCA.crt"
+	cat > "$CASTATIC_DIR/lighttpd.conf" <<LTEOF
+server.document-root = "$CASTATIC_DIR/www"
+server.port          = $CASTATIC_PORT
+server.bind          = "127.0.0.1"
+server.pid-file      = "$CASTATIC_PID"
+server.errorlog      = "/opt/var/log/castatic-lighttpd.log"
+server.modules       = ( "mod_indexfile", "mod_staticfile" )
+index-file.names     = ( "index.html" )
+mimetype.assign      = (
+  ".crt"  => "application/x-x509-ca-cert",
+  ".pem"  => "application/x-x509-ca-cert",
+  ".cer"  => "application/x-x509-ca-cert",
+  ".html" => "text/html; charset=utf-8",
+  ".txt"  => "text/plain; charset=utf-8"
+)
+LTEOF
+	FP="$("$OPENSSL" x509 -in "$CA_DIR/rootCA.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+	cat > "$CASTATIC_DIR/www/index.html" <<HTEOF
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CA local</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:660px;margin:36px auto;padding:0 18px;line-height:1.55;color:#1b2430}a.btn{display:inline-block;background:#2563eb;color:#fff;padding:13px 20px;border-radius:11px;text-decoration:none;font-weight:600;margin:10px 0;font-size:17px}code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:12px;word-break:break-all}h1{font-size:23px;margin-bottom:4px}h2{font-size:16px;margin-top:26px;border-top:1px solid #e5eaf0;padding-top:14px}.muted{color:#5b6b7b;font-size:14px}</style></head><body>
+<h1>Autoridad de certificacion local</h1>
+<p class="muted">Instala este certificado raiz para acceder a los equipos internos por HTTPS sin avisos.</p>
+<p><a class="btn" href="/rootCA.crt">Descargar certificado raiz</a></p>
+<p class="muted">Huella SHA-256:<br><code>$FP</code></p>
+<h2>iPhone / iPad</h2><p>Descargalo en Safari, Permitir; luego Ajustes, Perfil descargado, Instalar; y Ajustes, General, Informacion, Ajustes de confianza de certificados, activalo.</p>
+<h2>Android</h2><p>Descargalo; Ajustes, Seguridad, Cifrado y credenciales, Instalar un certificado, Certificado de CA.</p>
+<h2>Windows</h2><p>Descargalo; doble clic, Instalar, Equipo local, Autoridades de certificacion raiz de confianza.</p>
+<h2>Home Assistant</h2><p>Anadelo a la confianza del sistema o del navegador del equipo que accede a HA.</p>
+</body></html>
+HTEOF
+	chmod 644 "$CASTATIC_DIR/www/index.html"
+	CaStatic_Start
+	if [ -f "$SERVICES_START" ]; then
+		grep -q 'castatic-CA' "$SERVICES_START" 2>/dev/null || \
+			echo "[ -x $LIGHTTPD_BIN ] && $LIGHTTPD_BIN -f $CASTATIC_DIR/lighttpd.conf  # castatic-CA #" >> "$SERVICES_START"
+	else
+		{ echo "#!/bin/sh"; echo "[ -x $LIGHTTPD_BIN ] && $LIGHTTPD_BIN -f $CASTATIC_DIR/lighttpd.conf  # castatic-CA #"; } > "$SERVICES_START"
+		chmod 755 "$SERVICES_START"
+	fi
+	Caddy_Add ca "127.0.0.1:$CASTATIC_PORT" http "$base" >/dev/null 2>&1
+	Write_WebData
+	Print_Output true "$PASS" "rootCA publicado en https://ca.$base/ (descarga + instrucciones)."
+}
+
+#############################################
 ##                 MAIN                    ##
 #############################################
 case "$1" in
@@ -1146,6 +1255,7 @@ case "$1" in
 	caddyauthoff) Caddy_AuthOff "$2" "$3" ;;
 	caddygen)     Caddy_Gen ;;
 	caddystatus)  Caddy_Status_Vars; echo "installed=$CADDY_INSTALLED running=$CADDY_RUNNING ver=$CADDY_VER" ;;
+	capublish)    Caddy_PublishCA "$2" ;;
 	backup)       Backup_Create ;;
 	restore)      Backup_Restore "$2" ;;
 	install)     Install ;;
@@ -1175,6 +1285,7 @@ case "$1" in
 		echo "Let's Enc: $0 {acmeinstall|acmedns dns_dynu <ClientId> <Secret>|acmeissue <dominio> [extra...]|acmerenew|acmelist}"
 		echo "Proxy:     $0 {proxybackend caddy|npm|none [dir] [reload]|deploy <dominio>}"
 		echo "Caddy:     $0 {caddyinstall|caddyadd <host|@> <ip:puerto> [http|https|https-noverify] [dominio]|caddydel <host> [dominio]|caddyauth <host> <user> <pass> [dominio]|caddyauthoff <host> [dominio]|caddygen|caddystatus}"
+		echo "rootCA web:$0 {capublish [on|off|status]}   # publica el rootCA en https://ca.<dominio>/ para instalarlo en moviles/PC"
 		echo "Copia:     $0 {backup|restore <fichero.tar.gz>}"
 		echo "DNS local: $0 {dnsadd <host> <ip>|dnsdel <host>|dnswildcard <ip|off>|setdomain <dominio>|clients}"
 	;;
