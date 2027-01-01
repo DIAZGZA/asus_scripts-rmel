@@ -10,6 +10,7 @@ Colección de addons que añaden una pestaña a la web del router ASUS (RT-BE88U
 | [`LocalCa-Letscripts`](LocalCa-Letscripts) | LocalCA | Autoridad de certificación local (cliente mTLS / servidor) + Let's Encrypt por DNS-01 (Dynu) con despliegue a proxy. |
 | [`YazFi-AsusRmel`](YazFi-AsusRmel) | YazFi | Redes de invitados por SSID: subred/DHCP propios, acceso a LAN y a subred remota por VPN/túnel, horario on/off y límite de velocidad. Fork de [jackyaz/YazFi](https://github.com/jackyaz/YazFi) · repo propio: [DIAZGZA/YazFi-AsusRmel](https://github.com/DIAZGZA/YazFi-AsusRmel). |
 | [`Netmon-AsusRmel`](Netmon-AsusRmel) | NetMon | Monitor de interfaces de red del router: puertos, IP, tráfico tx/rx y uptime · repo propio: [DIAZGZA/Netmon-AsusRmel](https://github.com/DIAZGZA/Netmon-AsusRmel). |
+| [`Aimesh_Rmel`](Aimesh_Rmel) | AiMesh | Gestión avanzada de los nodos AiMesh: inventario, malla por banda 2,4/5/6 GHz, backhaul (RSSI/velocidad), puertos con contadores/errores/colisiones, clientes WiFi con stats por dispositivo y cableados por puerto, USB/servicios, **actualizar firmware**, reiniciar/re-onboard, **backup a SMB/FTP** e informe PDF. |
 
 > Probados en un entorno simulado. Haz una copia de la configuración del router antes de instalarlos.
 
@@ -33,6 +34,12 @@ Fibra GPON (pide la IP, el usuario y la contraseña del módulo):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/fibra-gpon/instalar.sh -o /tmp/fg.sh && sh /tmp/fg.sh
+```
+
+AiMesh (ejecútalo en el router principal/CAP de la red AiMesh):
+
+```sh
+curl -fsL https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Aimesh_Rmel/instalar.sh | sh
 ```
 
 LocalCA (requiere Entware montado):

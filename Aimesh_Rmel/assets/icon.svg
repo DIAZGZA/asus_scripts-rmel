@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="AiMesh Rmel">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a454a"/>
+      <stop offset="1" stop-color="#232b2f"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="48" fill="url(#bg)" stroke="#1c2427" stroke-width="4"/>
+  <!-- enlaces de malla -->
+  <g stroke="#5fc98b" stroke-width="9" stroke-linecap="round">
+    <line x1="128" y1="128" x2="128" y2="58"/>
+    <line x1="128" y1="128" x2="62" y2="190"/>
+    <line x1="128" y1="128" x2="194" y2="190"/>
+  </g>
+  <!-- nodos satelite -->
+  <g fill="#7cc4ff">
+    <circle cx="128" cy="52" r="26"/>
+    <circle cx="56" cy="196" r="26"/>
+    <circle cx="200" cy="196" r="26"/>
+  </g>
+  <!-- router / CAP central -->
+  <circle cx="128" cy="128" r="40" fill="#242c30" stroke="#7cc4ff" stroke-width="12"/>
+  <circle cx="128" cy="128" r="11" fill="#5fc98b"/>
+</svg>

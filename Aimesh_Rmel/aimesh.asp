@@ -1,0 +1,228 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<!-- aimeshrmel-pagina -->
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=Edge"/>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="Pragma" content="no-cache"/>
+<meta http-equiv="Expires" content="-1"/>
+<link rel="shortcut icon" href="images/favicon.png"/>
+<title>Nodos AiMesh</title>
+<link rel="stylesheet" type="text/css" href="index_style.css"/>
+<link rel="stylesheet" type="text/css" href="form_style.css"/>
+<script type="text/javascript" src="/js/jquery.js"></script>
+<script type="text/javascript" src="/state.js"></script>
+<script type="text/javascript" src="/general.js"></script>
+<script type="text/javascript" src="/popup.js"></script>
+<script type="text/javascript" src="/help.js"></script>
+<script type="text/javascript" charset="utf-8" src="/user/aimeshrmel/comun.js?v=0.1.0"></script>
+</head>
+<body onload="inicio();">
+<div id="TopBanner"></div>
+<div id="Loading" class="popup_bg"></div>
+<iframe name="hidden_frame" id="hidden_frame" src="" width="0" height="0" frameborder="0"></iframe>
+<form method="post" name="form" action="/start_apply.htm" target="hidden_frame">
+<input type="hidden" name="current_page" value=""/><input type="hidden" name="next_page" value=""/>
+<input type="hidden" name="group_id" value=""/><input type="hidden" name="modified" value="0"/>
+<input type="hidden" name="action_mode" value="apply"/><input type="hidden" name="action_wait" value=""/>
+<input type="hidden" name="first_time" value=""/><input type="hidden" name="action_script" value=""/>
+<table class="content" align="center" cellpadding="0" cellspacing="0"><tr>
+<td width="17">&nbsp;</td>
+<td valign="top" width="202"><div id="mainMenu"></div><div id="subMenu"></div></td>
+<td valign="top"><div id="tabMenu" class="submenuBlock"></div>
+<table width="98%" border="0" align="left" cellpadding="0" cellspacing="0"><tr><td align="left" valign="top">
+<table width="780px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle"><tr><td bgcolor="#4D595D" valign="top">
+<a class="pf-head" style="margin-top:8px" href="https://github.com/DIAZGZA/asus_scripts-rmel" target="_blank" rel="noopener" title="Abrir el repositorio en GitHub (DIAZGZA/asus_scripts-rmel)">
+<svg width="48" height="48" viewBox="0 0 256 256" aria-hidden="true">
+<line x1="128" y1="128" x2="128" y2="46" stroke="#5fc98b" stroke-width="7"/>
+<line x1="128" y1="128" x2="58" y2="196" stroke="#5fc98b" stroke-width="7"/>
+<line x1="128" y1="128" x2="198" y2="196" stroke="#5fc98b" stroke-width="7"/>
+<circle cx="128" cy="128" r="30" fill="#242c30" stroke="#7cc4ff" stroke-width="9"/>
+<circle cx="128" cy="40" r="20" fill="#7cc4ff"/>
+<circle cx="52" cy="200" r="20" fill="#7cc4ff"/>
+<circle cx="204" cy="200" r="20" fill="#7cc4ff"/>
+</svg>
+<span><span class="pf-head-t">Nodos AiMesh</span><span class="pf-head-s">DIAZGZA · asus_scripts-rmel &#8599;</span></span>
+</a>
+<div style="margin:8px 0 10px" class="splitLine"></div>
+<div class="pf">
+<div class="pf-cab"><div id="c"></div>
+<input type="button" class="button_gen" id="b_act" value="Refrescar"/>
+<input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/>
+<input type="button" class="button_gen" id="b_pdf" value="Informe PDF"/></div>
+<div id="upd" class="pf-q" style="margin-top:4px"></div>
+<div id="cab2" class="pf-q" style="margin-top:6px"></div>
+<div id="avcreds"></div>
+<div id="nodos"></div>
+<div id="pf_msg" role="status"></div>
+</div>
+</td></tr></table></td></tr></table></td>
+<td width="10" align="center" valign="top">&nbsp;</td></tr></table>
+</form>
+<div id="footer"></div>
+<script type="text/javascript">
+var D = null, updTs = 0, accTs = 0;
+function vac(t){ return '<div class="pf-vacio">' + t + '</div>'; }
+function band(b){ return '<span class="pf-band">' + PF.e(b) + '</span>'; }
+
+/* tabla de puertos Ethernet del nodo */
+function pintaPuertos(ports){
+	var fis = ports.filter(function(p){ return p.wifi === 0; });
+	if(!fis.length) return vac("Sin puertos Ethernet.");
+	return PF.tabla(["Puerto","Estado","Velocidad","RX paq.","TX paq.","Errores","Colisiones"],
+		fis.map(function(p){
+			var up = p.op === "up";
+			return [p["if"],
+				{ html: PF.pastilla(p.op, up ? "ok" : "off") },
+				{ html: up ? PF.pastilla(p.sp + " Mb/s", p.sp >= 1000 ? "ok" : "aviso") : "–" },
+				PF.grande(p.rxp), PF.grande(p.txp),
+				{ html: (p.rxe + p.txe) > 0 ? PF.pastilla(p.rxe + p.txe, "aviso") : "0" },
+				{ html: p.col > 0 ? PF.pastilla(p.col, "aviso") : "0" }];
+		}));
+}
+/* clientes WiFi (con backhaul separado) */
+function pintaWifi(wifi, caps, soloBackhaul){
+	var rows = wifi.filter(function(w){ return soloBackhaul === (caps.indexOf(w.mac.toLowerCase()) >= 0); });
+	if(!rows.length) return null;
+	return PF.tabla(["Equipo","Banda","Enlace ↓/↑","RSSI","Conectado","RX paq./bytes","TX paq./bytes","Reint."],
+		rows.map(function(w){
+			return [{ html: PF.e(w.ip || w.mac) + (w.ip ? '<div class="pf-q">' + PF.e(w.mac) + '</div>' : '') },
+				{ html: band(w.band) },
+				PF.rate(w.rrx) + " / " + PF.rate(w.rtx),
+				{ html: PF.pastilla(w.rssi + " dBm", PF.rssiCls(w.rssi)) },
+				PF.tiempo(w.t),
+				PF.grande(w.rxp) + " / " + PF.bytes(w.rxb),
+				PF.grande(w.txp) + " / " + PF.bytes(w.txb),
+				{ html: w.retry > 0 ? PF.pastilla(w.retry, "aviso") : "0" }];
+		}));
+}
+/* clientes cableados (presencia + puerto) */
+function pintaWired(wired){
+	if(!wired.length) return null;
+	return PF.tabla(["Equipo","MAC","Puerto"],
+		wired.map(function(w){ return [w.ip || "–", { html: PF.pastilla(w.mac, "mono") }, { html: PF.pastilla(w.port, "mono") }]; }));
+}
+function pintaUsb(usb, svc, ent){
+	var h = "";
+	h += usb.length ? PF.tabla(["Dispositivo","Montaje","Formato","Tamaño","Usado"],
+		usb.map(function(u){ return [{ html: PF.pastilla(u.dev, "mono") }, u.mp, u.fs, u.size, u.used + " (" + u.pct + ")"]; })) : vac("Sin almacenamiento USB montado.");
+	h += '<div class="pf-q" style="margin-top:6px">Entware /opt: ' + (ent ? "sí" : "no") +
+		' · Servicios activos: ' + (svc && svc.length ? svc.map(PF.e).join(", ") : "–") + '</div>';
+	return h;
+}
+
+/* una tarjeta de nodo */
+function pintaNodo(nd, caps, fwlist){
+	var ipu = nd.ip.replace(/\./g, "_");
+	var h = '<div class="pf-nodo' + (nd.online ? "" : " off") + '">';
+	var d = nd.d;
+	h += '<div class="pf-nh">';
+	if(nd.online){
+		h += '<b>' + PF.e(d.model) + '</b>' + PF.pastilla("online", "ok") +
+			'<span class="pf-q">' + PF.e(nd.ip) + ' · FW ' + PF.e(d.fw) + ' · encendido ' + PF.tiempo(d.up) +
+			(d.temp ? ' · ' + d.temp + '°C' : '') + '</span>';
+	} else {
+		h += '<b>' + PF.e(nd.ip) + '</b>' + PF.pastilla("offline / sin acceso", "off");
+	}
+	h += '<span class="pf-acc">' +
+		'<input type="button" class="button_gen" value="Reiniciar" onclick="accReboot(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\')"/>' +
+		'<input type="button" class="button_gen" value="Re-onboard" onclick="accReonboard(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\')"/>' +
+		'<input type="button" class="button_gen" value="Backup" onclick="accBackup(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\')"/>' +
+		'</span></div>';
+
+	if(!nd.online){ h += '<div class="pf-q">El nodo no responde por SSH. Comprueba que está encendido, enlazado y que las credenciales son correctas.</div></div>'; return h; }
+
+	/* backhaul */
+	var bh = d.wifi.filter(function(w){ return caps.indexOf(w.mac.toLowerCase()) >= 0; });
+	var bhtxt = "cableado / desconocido";
+	if(bh.length){ var b = bh[0]; bhtxt = "WiFi " + b.band + " · " + b.rssi + " dBm · " + PF.rate(b.rrx) + " ↓ / " + PF.rate(b.rtx) + " ↑"; }
+	else { var up = d.ports.filter(function(p){ return p.wifi === 0 && p.op === "up" && p["if"] !== "eth0"; }); }
+	h += '<div class="pf-q" style="margin-bottom:6px">Backhaul (enlace con el router): <b>' + PF.e(bhtxt) + '</b> · CPU ' + PF.n(d.cpu) + '% · RAM libre ' + d.memf + '/' + d.memt + ' MiB</div>';
+
+	/* secciones desplegables */
+	var nW = d.wifi.filter(function(w){ return caps.indexOf(w.mac.toLowerCase()) < 0; }).length;
+	h += '<details class="pf-dp"><summary>Puertos Ethernet y contadores</summary><div class="pf-det">' + pintaPuertos(d.ports) + '</div></details>';
+	h += '<details class="pf-dp" open><summary>Clientes WiFi (' + nW + ')</summary><div class="pf-det">' + (pintaWifi(d.wifi, caps, false) || vac("Ningún cliente WiFi asociado a este nodo.")) + '</div></details>';
+	h += '<details class="pf-dp"><summary>Clientes por cable (' + d.wired.length + ')</summary><div class="pf-det">' + (pintaWired(d.wired) || vac("Ningún equipo cableado tras este nodo.")) + '</div></details>';
+	h += '<details class="pf-dp"><summary>USB y servicios</summary><div class="pf-det">' + pintaUsb(d.usb, d.svc, d.ent) + '</div></details>';
+
+	/* actualizar firmware */
+	h += '<details class="pf-dp"><summary>Actualizar firmware</summary><div class="pf-det">';
+	h += '<div class="pf-q">Firmware actual: <b>' + PF.e(d.fw) + '</b>. Selecciona una imagen (.pkgtb) del USB del router para este modelo.</div>';
+	var mine = (fwlist || []).filter(function(f){ return f.name.replace(/[_-]/g,"").toUpperCase().indexOf(d.model.replace(/[_-]/g,"").toUpperCase()) >= 0; });
+	if(mine.length){
+		h += '<select id="fw_' + ipu + '" class="input_option" style="max-width:420px">' +
+			mine.map(function(f){ return '<option value="' + PF.e(f.path) + '">' + PF.e(f.name) + ' (' + PF.bytes(f.size) + ')</option>'; }).join("") + '</select> ';
+		h += '<input type="button" class="button_gen" value="Flashear este nodo" onclick="accFlash(\'' + ipu + '\',\'' + PF.e(nd.ip) + '\',\'' + PF.e(d.model) + '\')"/>';
+		h += '<div class="pf-q" style="margin-top:6px;color:#f5c04a">⚠ El nodo validará la imagen, la grabará y se reiniciará (~1-2 min, con re-onboarding). No apagues nada durante el proceso.</div>';
+	} else {
+		h += vac("No se han encontrado imágenes .pkgtb para " + PF.e(d.model) + " en " + PF.e((D && D.destino) ? D.destino.fwdir : "") + ". Copia el firmware al USB del router.");
+	}
+	h += '</div></details>';
+	h += '</div>';
+	return h;
+}
+
+function pinta(j){
+	D = j;
+	var caps = (j.capmacs || "").split(/\s+/).filter(Boolean);
+	PF.id("c").textContent = "AiMesh Rmel v" + j.v + "  ·  " + j.router.model + "  ·  FW " + j.router.fw + "  ·  " +
+		j.resumen.on + " nodo(s) en línea / " + j.resumen.off + " sin acceso  ·  lectura " + PF.hora(j.ts);
+	PF.id("cab2").innerHTML = "Red mesh — SSID por banda:&nbsp; " +
+		band("2,4 GHz") + " " + PF.e(j.ssid.g24 || "–") + " &nbsp;&nbsp; " +
+		band("5 GHz") + " " + PF.e(j.ssid.g5 || "–") +
+		(j.ssid.g6 ? " &nbsp;&nbsp; " + band("6 GHz") + " " + PF.e(j.ssid.g6) : "") +
+		(j.destino ? '<br>Destino de copias: ' + (j.destino.smb ? "SMB " : "") + (j.destino.ftp ? "FTP" : "") + ((j.destino.smb || j.destino.ftp) ? "" : "sin configurar (edita " + PF.e("aimesh.conf") + ")") : "");
+	PF.id("avcreds").innerHTML = j.creds ? "" :
+		PF.avisos([{ n: "critico", t: "Sin credenciales de los nodos", d: "No puedo consultar ni gestionar los nodos por SSH.", a: "Desde el router: aimesh.sh creds <usuario> <clave_admin>   (o instala MerlinAU, de donde se toman solas)." }], "");
+	if(!j.nodes.length){ PF.id("nodos").innerHTML = vac("No se han detectado nodos AiMesh (asus_device_list vacío). ¿Es este el router principal/CAP?"); return; }
+	PF.id("nodos").innerHTML = j.nodes.map(function(n){ return pintaNodo(n, caps, j.fw); }).join("");
+}
+
+/* acciones */
+function accReboot(ipu, ip){ if(confirm("¿Reiniciar el nodo " + ip + "?\n\nDejará de dar servicio ~1 minuto.")) PF.orden("aimeshrmel_reboot_" + ipu); avisoAccion("Reinicio enviado a " + ip + "…"); }
+function accReonboard(ipu, ip){ if(confirm("¿Forzar el re-onboarding del nodo " + ip + "?\n\nReconectará el backhaul con el router.")) PF.orden("aimeshrmel_reonboard_" + ipu); avisoAccion("Re-onboarding enviado a " + ip + "…"); }
+function accBackup(ipu, ip){ if(confirm("¿Hacer copia de configuración (jffs + nvram, con permisos) del nodo " + ip + " y enviarla a SMB/FTP?")) { PF.orden("aimeshrmel_backup_" + ipu); vigilaAccion(); } }
+function accFlash(ipu, ip, model){
+	var sel = PF.id("fw_" + ipu); if(!sel || !sel.value){ alert("Selecciona primero una imagen."); return; }
+	var name = sel.options[sel.selectedIndex].text;
+	if(!confirm("FLASHEAR el nodo " + ip + " (" + model + ")\ncon:\n" + name + "\n\nEl nodo se reiniciará. NO apagues nada. ¿Continuar?")) return;
+	if(!confirm("Última confirmación: vas a grabar firmware en " + ip + ".\n¿Seguro?")) return;
+	PF.orden("aimeshrmel_flash_" + btoa(ip + "|" + sel.value));
+	vigilaAccion();
+}
+function avisoAccion(t){ PF.id("pf_msg").textContent = t; setTimeout(carga, 4000); }
+/* sigue el resultado de una accion (accion.json) */
+function vigilaAccion(){
+	var fin = Date.now() + 480000;
+	(function mira(){ setTimeout(function(){ PF.leer("accion.json", function(a){
+		if(a.ts > accTs){ accTs = a.ts;
+			PF.id("pf_msg").textContent = "[" + PF.hora(a.ts) + "] " + a.accion + " " + a.ip + ": " + a.msg;
+			if(a.estado === "curso" && Date.now() < fin) mira(); else carga();
+		} else if(Date.now() < fin) mira();
+	}, function(){ if(Date.now() < fin) mira(); }); }, 2500); })();
+}
+
+function carga(){ PF.leer("aimesh.json", pinta, function(){ if(!D) PF.id("pf_msg").textContent = "Todavía no hay datos. La primera lectura de los nodos tarda un momento."; }); }
+function pintaUpd(j){
+	updTs = j.ts;
+	if(j.hay){ PF.id("upd").innerHTML = '<b style="color:#f5c04a">Hay versión nueva: ' + PF.e(j.remoto) + '</b> (tienes ' + PF.e(j.local) + ') ' +
+		'<input type="button" class="button_gen" id="b_go" value="Actualizar"/>';
+		PF.id("b_go").onclick = function(){ this.disabled = true; this.value = "Actualizando…"; PF.orden("aimeshrmel_actualizar"); PF.id("upd").innerHTML = "Actualizando… recarga (Ctrl+F5) en un minuto."; };
+	} else if(j.remoto){ PF.id("upd").innerHTML = "Estás en la última versión (" + PF.e(j.local) + ")."; }
+	else { PF.id("upd").innerHTML = "No se ha podido consultar el repositorio (¿sin internet?)."; }
+}
+function informePDF(){
+	var ds = document.querySelectorAll("#nodos details"); for(var i=0;i<ds.length;i++) ds[i].open = true;
+	setTimeout(function(){ window.print(); }, 300);
+}
+function inicio(){
+	show_menu(); document.form.current_page.value = document.form.next_page.value = location.pathname.substring(1);
+	carga(); setInterval(carga, 30000);
+	PF.id("b_act").onclick = function(){ PF.pedir(this, "aimeshrmel_datos", "aimesh.json", D ? D.ts : 0, pinta, 90); };
+	PF.id("b_upd").onclick = function(){ PF.pedir(this, "aimeshrmel_buscar", "buscar.json", updTs, pintaUpd); };
+	PF.id("b_pdf").onclick = informePDF;
+}
+</script>
+</body>
+</html>

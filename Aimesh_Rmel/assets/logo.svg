@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 170" width="560" height="170" role="img" aria-label="AiMesh Rmel para Asuswrt-Merlin">
+  <defs>
+    <linearGradient id="lbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a454a"/>
+      <stop offset="1" stop-color="#232b2f"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="556" height="166" rx="22" fill="url(#lbg)" stroke="#1c2427" stroke-width="3"/>
+
+  <!-- emblema: malla de nodos -->
+  <g transform="translate(85 85) scale(0.52)">
+    <g stroke="#5fc98b" stroke-width="12" stroke-linecap="round">
+      <line x1="0" y1="0" x2="0" y2="-76"/>
+      <line x1="0" y1="0" x2="-72" y2="62"/>
+      <line x1="0" y1="0" x2="72" y2="62"/>
+    </g>
+    <g fill="#7cc4ff">
+      <circle cx="0" cy="-82" r="26"/>
+      <circle cx="-78" cy="68" r="26"/>
+      <circle cx="78" cy="68" r="26"/>
+    </g>
+    <circle cx="0" cy="0" r="40" fill="#242c30" stroke="#7cc4ff" stroke-width="13"/>
+    <circle cx="0" cy="0" r="11" fill="#5fc98b"/>
+  </g>
+
+  <!-- texto -->
+  <text x="168" y="78" font-family="Arial,Helvetica,sans-serif" font-size="46" font-weight="bold" fill="#ffffff">AiMesh</text>
+  <text x="170" y="104" font-family="Arial,Helvetica,sans-serif" font-size="17" fill="#c4cdd1">nodos · backhaul · puertos · clientes · firmware</text>
+  <text x="170" y="134" font-family="Arial,Helvetica,sans-serif" font-size="14" fill="#8fbde8">for Asuswrt-Merlin</text>
+
+  <text x="548" y="160" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="12" fill="#66757c">DIAZGZA</text>
+</svg>
