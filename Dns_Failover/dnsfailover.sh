@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.4"
+VERSION="0.1.5"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -82,17 +82,35 @@ prov_campo(){ catalogo | awk -F'|' -v k="$1" -v c="$2" '$1==k{print $'"$2"'}'; }
 prov_inadyn(){ catalogo | awk -F'|' -v k="$1" '$1==k{print $3}'; }
 
 # ---------------- IP y salud ----------------
+# 0 si la IP dada es publica (encaminable desde internet); 1 si es privada/CGNAT/vacia.
+# Cubre 10/8, 172.16/12, 192.168/16, 169.254/16, loopback y CGNAT 100.64.0.0/10.
+es_publica(){
+  case "$1" in
+    ''|0.0.0.0|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 1;;
+    *) return 0;;
+  esac
+}
+# IP de la WAN activa tal cual la ve el router (sin consultar servicios externos):
+# la del origen de la ruta por defecto, con respaldo a nvram wanN_ipaddr.
+wan_cruda(){
+  w=$(ip route get 8.8.8.8 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  [ -n "$w" ] || w=$(nvram get wan0_ipaddr 2>/dev/null)
+  [ -n "$w" ] && [ "$w" != 0.0.0.0 ] || w=$(nvram get wan1_ipaddr 2>/dev/null)
+  printf '%s' "$w"
+}
 # IP publica actual del WAN (nvram, con respaldo a servicio externo)
 ip_publica(){
   ip=$(nvram get wan0_ipaddr 2>/dev/null)
-  case "$ip" in ''|0.0.0.0|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*)
-    ip=$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 8 https://checkip.dns.he.net 2>/dev/null | sed 's/[^0-9.]//g');; esac
+  es_publica "$ip" || ip=$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 8 https://checkip.dns.he.net 2>/dev/null | sed 's/[^0-9.]//g')
   printf '%s' "$ip"
 }
 # comprueba la salud del objetivo primario.  0 = sano, 1 = caido
 salud(){
-  tgt=$(tconf health_host ""); [ -n "$tgt" ] || return 0
   tipo=$(tconf health_type url); to=$(N "$(tconf health_timeout 8)" 8)
+  # "wan": sano mientras la WAN del router tenga IP PUBLICA; caido si cae a privada/CGNAT (p.ej. 4G).
+  # No necesita objetivo externo: detecta que ZGZ ha dejado de ser alcanzable desde fuera.
+  if [ "$tipo" = wan ]; then es_publica "$(wan_cruda)" && return 0 || return 1; fi
+  tgt=$(tconf health_host ""); [ -n "$tgt" ] || return 0
   case "$tipo" in
     ping) ping -c1 -W"$to" "$tgt" >/dev/null 2>&1 && return 0 || return 1;;
     port) h=${tgt%%:*}; p=${tgt##*:}; [ "$h" = "$p" ] && p=443

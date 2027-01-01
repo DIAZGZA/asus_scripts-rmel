@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.4"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.5"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -113,10 +113,10 @@ function pintaCfg(j){
 	h += '<div id="c_e">' + row("Extra (dominio Gandi / opciones)", inp("f_cextra", c.cextra, "Gandi: tu dominio base, p.ej. tudominio.com"),
 		"Solo para algunos: en GANDI escribe aquí tu dominio base (tudominio.com) — el addon calcula el nombre del registro a partir del Host. En «Personalizado (dyndns2)» pon los parámetros de inadyn (p. ej. ddns-server=..., ddns-path=...). En el resto, déjalo vacío.") + '</div>';
 	h += '<div style="margin:10px 0 4px;border-top:1px solid #4a5a58;padding-top:8px"><b>Failover por salud</b> <span class="pf-q">(solo en modo Failover o Ambos)</span></div>';
-	h += row("Objetivo a vigilar", inp("f_health", c.health_host, "p.ej. https://casa.tudominio.com o 203.0.113.5"),
-		"Qué se comprueba cada 5 min para saber si el PRIMARIO sigue vivo. Pon algo que SOLO responda si la sede principal está en pie: su URL pública (https://...), su IP, o host:puerto. Si este objetivo falla varias veces, se conmuta a la IP de respaldo. Truco: para failover entre 2 casas, vigila la OTRA casa desde cada router.");
-	h += row("Tipo de chequeo", sel("f_htype", c.health_type, [["url", "URL (HTTPS/HTTP)"], ["ping", "Ping"], ["port", "Puerto TCP (host:puerto)"]]),
-		"Cómo se comprueba el objetivo. URL: pide la página (vale para servicios web, ignora el certificado). PING: responde al ping ICMP (rápido, pero algunos ISP lo bloquean). PUERTO: intenta abrir host:puerto TCP (p. ej. 443). Elige el que refleje mejor «el servicio funciona».");
+	h += row("Tipo de chequeo", sel("f_htype", c.health_type, [["wan", "WAN pública (conmuta si cae a CG-NAT/4G)"], ["url", "URL (HTTPS/HTTP)"], ["ping", "Ping"], ["port", "Puerto TCP (host:puerto)"]]),
+		"Cómo se decide que el primario ha caído. WAN PÚBLICA (recomendado para respaldo 4G): vigila la IP de tu propia WAN y conmuta en cuanto deja de ser pública (p. ej. cae a 4G con CG-NAT 10.x y ya no eres alcanzable desde fuera); no necesita objetivo. URL: pide una página (ignora el certificado). PING: ICMP (algunos ISP lo bloquean). PUERTO: abre host:puerto TCP (p. ej. 443).");
+	h += '<div id="h_tgt">' + row("Objetivo a vigilar", inp("f_health", c.health_host, "p.ej. https://casa.tudominio.com o 203.0.113.5"),
+		"Qué se comprueba para saber si el PRIMARIO sigue vivo (solo para URL/Ping/Puerto; «WAN pública» no lo usa). Pon algo que SOLO responda si la sede principal está en pie: su URL pública (https://...), su IP, o host:puerto. Truco: para failover entre 2 casas, vigila la OTRA casa desde cada router.") + '</div>';
 	h += row("IP o host de respaldo", inp("f_backup", c.backup_ip, "IP o nombre DDNS de la otra sede (TRB)"),
 		"A dónde se conmuta el DNS cuando el primario cae. Puedes poner una IP fija O MEJOR un NOMBRE (p. ej. el DDNS de la otra casa): el addon lo resuelve a su IP actual en cada conmutación, así sigue valiendo aunque la IP de la otra sede cambie. Normalmente apunta a tu otra casa, que alcanza los servicios de la caída por la VPN. Vacío = el failover no hace nada.");
 	h += row("IP primaria (opcional)", inp("f_primary", c.primary_ip, "vacío = IP WAN automática"),
@@ -128,9 +128,15 @@ function pintaCfg(j){
 	h += '</div>';
 	PF.id("cfg").innerHTML = h;
 	PF.id("f_prov").onchange = onProv;
+	PF.id("f_htype").onchange = onHtype;
 	PF.id("b_save").onclick = guardar;
 	PF.id("b_test").onclick = probar;
 	onProv();
+	onHtype();
+}
+
+function onHtype(){
+	PF.id("h_tgt").style.display = PF.id("f_htype").value === "wan" ? "none" : "";
 }
 
 function onProv(){
