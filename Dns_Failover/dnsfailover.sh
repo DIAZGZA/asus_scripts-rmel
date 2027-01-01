@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.5"
+VERSION="0.1.6"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -55,7 +55,8 @@ b64d(){ printf '%s' "$1" | "$OSSL" enc -base64 -d -A 2>/dev/null; }
 # key|etiqueta|inadyn_provider|campos(u=usuario,p=clave/token,h=host)|pista
 # 'gandi' y 'custom' son drivers propios (inadyn_provider vacio).
 catalogo(){ cat <<'FIN'
-dynu|Dynu|default@dynu.com|u,p,h|Usuario Dynu (o IP Update) y contrasena; host = tu dominio/hostname.
+dynuapi|Dynu API (apex+comodin, multi-dominio)|dynuapi|u,p,h|Failover de sede por API de Dynu: en Host pon los dominios separados por coma (diazgza.net,diazgza.com); cambia su ipv4Address (apex+comodin). Credenciales OAuth: se toman de LocalCA (acme.conf) o pon Usuario=ClientId y Clave=Secret.
+dynu|Dynu (DDNS/inadyn)|default@dynu.com|u,p,h|Usuario Dynu (o IP Update) y contrasena; host = tu dominio/hostname.
 cloudflare|Cloudflare|default@cloudflare.com|u,p,h|Usuario = zona (tudominio.com); clave = API Token (Zone:DNS:Edit); host = FQDN del registro.
 duckdns|DuckDNS|default@duckdns.org|p,h|Clave = token DuckDNS; host = tu-nombre (sin .duckdns.org).
 noip|No-IP|default@no-ip.com|u,p,h|Usuario y contrasena de No-IP; host = tu hostname.
@@ -212,13 +213,56 @@ push_gandi(){
   log "gandi $name.$dom -> $ip (HTTP $code)"
   case "$code" in 20*|201) return 0;; *) return 1;; esac
 }
+# --- driver propio: Dynu API v2 (failover de sede, apex+comodin, varios dominios) ---
+# credenciales OAuth: del propio addon (cuser=ClientId, cpass=Secret) o de LocalCA (acme.conf)
+dynu_creds(){
+  DYNU_CID=$(tconf cuser ""); DYNU_SEC=$(tconf cpass "")
+  if { [ -z "$DYNU_CID" ] || [ -z "$DYNU_SEC" ]; } && [ -f "$LCA_DIR/acme.conf" ]; then
+    [ -n "$DYNU_CID" ] || DYNU_CID=$(. "$LCA_DIR/acme.conf" >/dev/null 2>&1; printf '%s' "$Dynu_ClientId")
+    [ -n "$DYNU_SEC" ] || DYNU_SEC=$(. "$LCA_DIR/acme.conf" >/dev/null 2>&1; printf '%s' "$Dynu_Secret")
+  fi
+  [ -n "$DYNU_CID" ] && [ -n "$DYNU_SEC" ]
+}
+dynu_token(){
+  dynu_creds || return 1
+  curl -fsS -m 20 -u "$DYNU_CID:$DYNU_SEC" "https://api.dynu.com/v2/oauth2/token" 2>/dev/null \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p' | head -1
+}
+# pone la ipv4Address de cada dominio (host = lista coma) a la IP decidida, conservando el resto del objeto
+push_dynu_api(){
+  ip=$(decidir_ip); [ -n "$ip" ] || return 3
+  tok=$(dynu_token); [ -n "$tok" ] || { log "dynu-api: sin token (revisa ClientId/Secret)"; return 4; }
+  doms=$(tconf host ""); [ -n "$doms" ] || { log "dynu-api: no hay dominios en Host"; return 2; }
+  fallo=0; n=0; oIFS=$IFS; IFS=', '
+  for d in $doms; do
+    [ -n "$d" ] || continue; n=$((n+1))
+    id=$(curl -fsS -m 20 -H "Authorization: Bearer $tok" "https://api.dynu.com/v2/dns/getroot/$d" 2>/dev/null | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1)
+    [ -n "$id" ] || { log "dynu-api: '$d' sin id"; fallo=1; continue; }
+    obj=$(curl -fsS -m 20 -H "Authorization: Bearer $tok" "https://api.dynu.com/v2/dns/$id" 2>/dev/null)
+    name=$(printf '%s' "$obj" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p' | head -1)
+    group=$(printf '%s' "$obj" | sed -n 's/.*"group":"\([^"]*\)".*/\1/p' | head -1)
+    ttl=$(printf '%s' "$obj" | sed -n 's/.*"ttl":\([0-9]*\).*/\1/p' | head -1)
+    bo(){ printf '%s' "$obj" | grep -oE "\"$1\":(true|false)" | head -1 | sed 's/.*://'; }
+    body="{\"name\":\"$name\",\"group\":\"$group\",\"ipv4Address\":\"$ip\",\"ipv6Address\":null,\"ttl\":${ttl:-90},\"ipv4\":$(bo ipv4),\"ipv6\":$(bo ipv6),\"ipv4WildcardAlias\":$(bo ipv4WildcardAlias),\"ipv6WildcardAlias\":$(bo ipv6WildcardAlias),\"allowZoneTransfer\":$(bo allowZoneTransfer),\"dnssec\":$(bo dnssec)}"
+    code=$(curl -fsS -m 20 -o "$TMP/dynu.out" -w '%{http_code}' -X POST "https://api.dynu.com/v2/dns/$id" \
+      -H "Authorization: Bearer $tok" -H "Content-Type: application/json" --data "$body" 2>/dev/null)
+    sc=$(sed -n 's/.*"statusCode":\([0-9]*\).*/\1/p' "$TMP/dynu.out" 2>/dev/null | head -1)
+    if [ "$code" = 200 ] && { [ -z "$sc" ] || [ "$sc" = 200 ]; }; then log "dynu-api: $name -> $ip OK"
+    else log "dynu-api: $name -> $ip FALLO (HTTP $code / sc ${sc:-?})"; fallo=1; fi
+    rm -f "$TMP/dynu.out"
+  done
+  IFS=$oIFS
+  [ "$n" -gt 0 ] || return 2
+  return $fallo
+}
 # empuja con el driver adecuado segun proveedor
 publicar_ddns(){
-  prov=$(tconf prov ""); 
+  prov=$(tconf prov "");
   case "$prov" in
-    gandi) push_gandi;;
-    "")    return 2;;
-    *)     push_inadyn;;
+    gandi)   push_gandi;;
+    dynuapi) push_dynu_api;;
+    "")      return 2;;
+    *)       push_inadyn;;
   esac
 }
 
