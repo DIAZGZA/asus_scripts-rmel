@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.2"
+VERSION="0.1.3"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -102,10 +102,17 @@ salud(){
           curl -fsS -k -m "$to" -o /dev/null "$url" 2>/dev/null && return 0 || return 1;;
   esac
 }
-# decide que IP se debe publicar ahora (usada por inadyn como checkip-command)
+# convierte un valor a IPv4: si ya es una IP la devuelve; si es un nombre (p.ej. el DDNS de
+# la otra sede, con IP dinamica) lo resuelve a su IP actual. Asi el registro A siempre apunta bien.
+a_ip(){
+  v="$1"; [ -n "$v" ] || return 0
+  case "$v" in *[!0-9.]*) ;; *) printf '%s' "$v"; return 0;; esac   # solo digitos y puntos => ya es IPv4
+  nslookup "$v" 1.1.1.1 2>/dev/null | awk '/^Address/ && NR>2 {print $NF}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1
+}
+# decide que IP se debe publicar ahora (usada por inadyn via --cmd)
 decidir_ip(){
-  modo=$(tconf modo ambos); bip=$(tconf backup_ip "")
-  pip=$(tconf primary_ip ""); [ -n "$pip" ] || pip=$(ip_publica)
+  modo=$(tconf modo ambos); bip=$(a_ip "$(tconf backup_ip '')")
+  pip=$(tconf primary_ip ""); if [ -n "$pip" ]; then pip=$(a_ip "$pip"); else pip=$(ip_publica); fi
   case "$modo" in
     redundancia) printf '%s' "$pip"; return;;
   esac
@@ -231,7 +238,7 @@ datos(){
   ts=$(date +%s)
   prov=$(tconf prov ""); host=$(tconf host ""); modo=$(tconf modo ambos)
   pip=$(tconf primary_ip ""); [ -n "$pip" ] || pip=$(ip_publica)
-  bip=$(tconf backup_ip "")
+  bip=$(tconf backup_ip ""); brip=$(a_ip "$bip")
   salud && sal=1 || sal=0
   res=$(resolver)
   cat_json=$(catalogo | awk -F'|' '{printf "%s{\"k\":\"%s\",\"n\":\"%s\",\"campos\":\"%s\",\"pista\":\"%s\"}", (NR>1?",":""), $1,$2,$4,$5}')
@@ -246,7 +253,7 @@ datos(){
 {"v":"$VERSION","ts":$ts,
 "catalogo":[$cat_json],
 "cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"localca_deploy":$(tconf localca_deploy 1)},
-"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
+"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","backup_resuelto":"$(esc "$brip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
 "localca":{"hay":$(lca_hay && echo 1 || echo 0),"dominio":"$(esc "$(lca_dominio)")"},
 "log":[$logj],
 "inadyn":$([ -x "$INADYN" ] && echo 1 || echo 0)}

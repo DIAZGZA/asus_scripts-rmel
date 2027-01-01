@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.2"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.3"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -74,7 +74,8 @@ function pintaEstado(j){
 	h += fi("Sirviendo", fo ? PF.pastilla("RESPALDO", "aviso") : PF.pastilla("PRIMARIO", "ok"), fo ? "off" : "ok");
 	h += fi("Salud del primario " + PF.ayuda("Resultado del último chequeo al objetivo primario (la sede/servicio principal)."), e.salud_primario ? PF.pastilla("OK", "ok") : PF.pastilla("caído", "off"), e.salud_primario ? "ok" : "off");
 	h += fi("IP pública (WAN) " + PF.ayuda("IP pública actual de este router, la que se publica normalmente."), PF.e(e.ip_publica || "–"));
-	h += fi("IP de respaldo " + PF.ayuda("IP a la que se conmuta el DNS si el primario cae (p. ej. la otra sede)."), PF.e(e.backup_ip || "– (sin definir)"));
+	var bdisp = e.backup_ip ? (PF.e(e.backup_ip) + (e.backup_resuelto && e.backup_resuelto !== e.backup_ip ? ' <span class="pf-q">→ ' + PF.e(e.backup_resuelto) + '</span>' : '')) : "– (sin definir)";
+	h += fi("Respaldo " + PF.ayuda("A dónde conmuta el DNS si el primario cae. Si pusiste un nombre, se muestra también la IP a la que resuelve ahora mismo."), bdisp);
 	h += '</div>';
 	h += '<div class="pf-q">El host' + (j.cfg.host ? ' <b>' + PF.e(j.cfg.host) + '</b>' : '') + ' resuelve ahora a: <b>' + PF.e(e.resuelve || "— (rellena «Host / FQDN» abajo)") + '</b></div>';
 	h += '<div class="pf-q">Última publicación: ' + PF.desde(e.last_ts) +
@@ -116,8 +117,8 @@ function pintaCfg(j){
 		"Qué se comprueba cada 5 min para saber si el PRIMARIO sigue vivo. Pon algo que SOLO responda si la sede principal está en pie: su URL pública (https://...), su IP, o host:puerto. Si este objetivo falla varias veces, se conmuta a la IP de respaldo. Truco: para failover entre 2 casas, vigila la OTRA casa desde cada router.");
 	h += row("Tipo de chequeo", sel("f_htype", c.health_type, [["url", "URL (HTTPS/HTTP)"], ["ping", "Ping"], ["port", "Puerto TCP (host:puerto)"]]),
 		"Cómo se comprueba el objetivo. URL: pide la página (vale para servicios web, ignora el certificado). PING: responde al ping ICMP (rápido, pero algunos ISP lo bloquean). PUERTO: intenta abrir host:puerto TCP (p. ej. 443). Elige el que refleje mejor «el servicio funciona».");
-	h += row("IP de respaldo", inp("f_backup", c.backup_ip, "IP pública de la otra sede (TRB)"),
-		"La IP a la que se conmuta el DNS cuando el primario cae. Normalmente la IP PÚBLICA de tu otra casa, que alcanza los servicios de la caída por la VPN. Si la dejas vacía no hay a dónde conmutar (el failover no hará nada).");
+	h += row("IP o host de respaldo", inp("f_backup", c.backup_ip, "IP o nombre DDNS de la otra sede (TRB)"),
+		"A dónde se conmuta el DNS cuando el primario cae. Puedes poner una IP fija O MEJOR un NOMBRE (p. ej. el DDNS de la otra casa): el addon lo resuelve a su IP actual en cada conmutación, así sigue valiendo aunque la IP de la otra sede cambie. Normalmente apunta a tu otra casa, que alcanza los servicios de la caída por la VPN. Vacío = el failover no hace nada.");
 	h += row("IP primaria (opcional)", inp("f_primary", c.primary_ip, "vacío = IP WAN automática"),
 		"La IP que se publica cuando todo va bien. Déjala VACÍA para usar automáticamente la IP pública (WAN) de este router — es lo habitual. Rellénala solo si quieres forzar una IP primaria fija (p. ej. IP estática o la de otro equipo).");
 	h += row("TTL (Gandi)", inp("f_ttl", c.ttl, "300"),
