@@ -1,0 +1,349 @@
+#!/bin/sh
+# ==========================================================================
+#  DNS FaiLover  -  segundo proveedor DDNS + failover de DNS por salud
+#  Parte del hub DIAZGZA / asus_scripts-rmel  ·  pestania web propia
+#  Se apoya en inadyn (ya presente en Asuswrt-Merlin) para la lista grande
+#  de proveedores, y anade un driver propio para Gandi LiveDNS.
+#  Se comunica con LocalCA: lee dominio/IP, despliega cert al conmutar y
+#  publica un fichero de estado.
+# ==========================================================================
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
+
+VERSION="0.1.0"
+NOMBRE="DNS FaiLover"
+REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
+APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
+ID="dnsfailover"
+DIR="/jffs/addons/$ID"
+TMP="/tmp/$ID"
+WEBDIR="/www/user/$ID"
+YO="$DIR/dnsfailover.sh"
+PAGINA="dnsfailover.asp"
+PESTANA="DNS FaiLover"
+MENU="/www/require/modules/menuTree.js"
+CONF="$DIR/dnsfailover.conf"
+STATE="$DIR/dnsfailover.state"
+LOGF="$DIR/dnsfailover.log"
+INADYN="/usr/sbin/inadyn"
+IConf="$TMP/inadyn.conf"
+ICache="$DIR/cache"
+# integracion con LocalCA
+LCA_DIR="/jffs/addons/LocalCA.d"
+LCA_DOMAIN="$LCA_DIR/domain"
+LCA_BIN="/jffs/scripts/LocalCA"
+LCA_STATUS="$LCA_DIR/failover.status"   # lo lee el panel de LocalCA
+
+mkdir -p "$DIR" "$TMP" "$ICache" 2>/dev/null
+
+# ---------------- utilidades JSON / texto ----------------
+esc() { printf '%s' "$1" | tr '\n\t\r' '   ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
+N()   { case "$1" in ''|*[!0-9-]*) printf '%s' "${2:-0}";; *) printf '%s' "$1";; esac; }
+log() { [ -d "$DIR" ] || return 0; printf '%s|%s\n' "$(date +%s)" "$1" >> "$LOGF"; tail -n 200 "$LOGF" > "$LOGF.t" 2>/dev/null && mv "$LOGF.t" "$LOGF"; }
+tconf(){ v=$(grep -m1 "^$1=" "$CONF" 2>/dev/null | sed "s/^$1=//"); [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$2"; }
+setconf(){ mkdir -p "$DIR"; touch "$CONF"; grep -v "^$1=" "$CONF" > "$CONF.t" 2>/dev/null; mv "$CONF.t" "$CONF"; printf '%s=%s\n' "$1" "$2" >> "$CONF"; chmod 600 "$CONF"; }
+tstate(){ v=$(grep -m1 "^$1=" "$STATE" 2>/dev/null | sed "s/^$1=//"); [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$2"; }
+setstate(){ touch "$STATE"; grep -v "^$1=" "$STATE" > "$STATE.t" 2>/dev/null; mv "$STATE.t" "$STATE"; printf '%s=%s\n' "$1" "$2" >> "$STATE"; }
+
+bloquear(){ n=0; while ! mkdir "$TMP/lock" 2>/dev/null; do n=$((n+1)); [ $n -ge 30 ] && return 1; sleep 1; done; return 0; }
+liberar(){ rmdir "$TMP/lock" 2>/dev/null; }
+publicar(){ mkdir -p "$WEBDIR"; cat > "$WEBDIR/.$1.t"; mv "$WEBDIR/.$1.t" "$WEBDIR/$1"; chmod 644 "$WEBDIR/$1"; }
+
+OSSL=$(command -v openssl 2>/dev/null); [ -z "$OSSL" ] && OSSL=/usr/sbin/openssl
+b64d(){ printf '%s' "$1" | "$OSSL" enc -base64 -d -A 2>/dev/null; }
+
+# ---------------- catalogo de proveedores ----------------
+# key|etiqueta|inadyn_provider|campos(u=usuario,p=clave/token,h=host)|pista
+# 'gandi' y 'custom' son drivers propios (inadyn_provider vacio).
+catalogo(){ cat <<'FIN'
+dynu|Dynu|default@dynu.com|u,p,h|Usuario Dynu (o IP Update) y contrasena; host = tu dominio/hostname.
+cloudflare|Cloudflare|default@cloudflare.com|u,p,h|Usuario = zona (tudominio.com); clave = API Token (Zone:DNS:Edit); host = FQDN del registro.
+duckdns|DuckDNS|default@duckdns.org|p,h|Clave = token DuckDNS; host = tu-nombre (sin .duckdns.org).
+noip|No-IP|default@no-ip.com|u,p,h|Usuario y contrasena de No-IP; host = tu hostname.
+afraid|FreeDNS (afraid.org)|default@freedns.afraid.org|u,p,h|Usuario y contrasena de afraid.org; host = tu dominio.
+dyndns|DynDNS / dyndns2|default@dyndns.org|u,p,h|Compatible dyndns2 (Dyn y clones). Usuario, contrasena y host.
+google|Google Domains|default@domains.google.com|u,p,h|Usuario y contrasena generados en Google Domains; host = FQDN.
+ovh|OVH|default@ovh.com|u,p,h|Usuario y contrasena DynHost de OVH; host = FQDN.
+desec|deSEC|default@dedyn.io|u,p,h|Usuario = tu dominio dedyn.io; clave = token; host = FQDN.
+dnsexit|DNSExit|default@dnsexit.com|u,p,h|Usuario y contrasena de DNSExit; host = FQDN.
+dnsomatic|DNS-O-Matic|default@dnsomatic.com|u,p,h|Usuario y contrasena de DNS-O-Matic.
+dynv6|dynv6|default@dynv6.com|p,h|Clave = token dynv6; host = tu zona dynv6.
+spdyn|SPDYN|default@spdyn.de|u,p,h|Usuario/host y token de SPDYN.
+strato|Strato|default@strato.com|u,p,h|Usuario y contrasena de Strato; host = dominio.
+zoneedit|ZoneEdit|default@zoneedit.com|u,p,h|Usuario y contrasena de ZoneEdit; host = FQDN.
+easydns|easyDNS|default@easydns.com|u,p,h|Usuario y token de easyDNS; host = FQDN.
+nsupdate|nsupdate.info|ipv4@nsupdate.info|u,p,h|Usuario = hostname nsupdate.info; clave = secret; host = FQDN.
+freemyip|freemyip.com|default@freemyip.com|p,h|Clave = token freemyip; host = tu subdominio.
+changeip|ChangeIP|default@changeip.com|u,p,h|Usuario y contrasena de ChangeIP; host = FQDN.
+gandi|Gandi LiveDNS|gandi|p,h|Clave = PAT/API key de Gandi; host = FQDN (usa el dominio + nombre del registro).
+custom|Personalizado (dyndns2)|custom|u,p,h|Avanzado: define servidor/ruta dyndns2 en 'Extra' (ddns-server,ddns-path).
+FIN
+}
+prov_campo(){ catalogo | awk -F'|' -v k="$1" -v c="$2" '$1==k{print $'"$2"'}'; }
+prov_inadyn(){ catalogo | awk -F'|' -v k="$1" '$1==k{print $3}'; }
+
+# ---------------- IP y salud ----------------
+# IP publica actual del WAN (nvram, con respaldo a servicio externo)
+ip_publica(){
+  ip=$(nvram get wan0_ipaddr 2>/dev/null)
+  case "$ip" in ''|0.0.0.0|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*)
+    ip=$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 8 https://checkip.dns.he.net 2>/dev/null | sed 's/[^0-9.]//g');; esac
+  printf '%s' "$ip"
+}
+# comprueba la salud del objetivo primario.  0 = sano, 1 = caido
+salud(){
+  tgt=$(tconf health_host ""); [ -n "$tgt" ] || return 0
+  tipo=$(tconf health_type url); to=$(N "$(tconf health_timeout 8)" 8)
+  case "$tipo" in
+    ping) ping -c1 -W"$to" "$tgt" >/dev/null 2>&1 && return 0 || return 1;;
+    port) h=${tgt%%:*}; p=${tgt##*:}; [ "$h" = "$p" ] && p=443
+          (exec 3<>"/dev/tcp/$h/$p") 2>/dev/null && return 0
+          curl -fsS -m "$to" -o /dev/null "https://$h:$p" 2>/dev/null && return 0 || return 1;;
+    *)    case "$tgt" in http*) url="$tgt";; *) url="https://$tgt";; esac
+          curl -fsS -k -m "$to" -o /dev/null "$url" 2>/dev/null && return 0 || return 1;;
+  esac
+}
+# decide que IP se debe publicar ahora (usada por inadyn como checkip-command)
+decidir_ip(){
+  modo=$(tconf modo ambos); bip=$(tconf backup_ip "")
+  pip=$(tconf primary_ip ""); [ -n "$pip" ] || pip=$(ip_publica)
+  case "$modo" in
+    redundancia) printf '%s' "$pip"; return;;
+  esac
+  if [ -n "$bip" ] && ! salud; then printf '%s' "$bip"; else printf '%s' "$pip"; fi
+}
+
+# ---------------- integracion LocalCA ----------------
+lca_dominio(){ [ -f "$LCA_DOMAIN" ] && sed -n '1p' "$LCA_DOMAIN" 2>/dev/null | tr -d ' \r\n'; }
+lca_hay(){ [ -d "$LCA_DIR" ]; }
+# al conmutar de estado: pide a LocalCA desplegar el cert y recargar el proxy
+lca_desplegar(){
+  [ "$(tconf localca_deploy 1)" = 1 ] || return 0
+  lca_hay || return 0
+  dom=$(lca_dominio); [ -n "$dom" ] || return 0
+  if [ -x "$LCA_BIN" ]; then sh "$LCA_BIN" deploy "$dom" >/dev/null 2>&1; log "LocalCA deploy $dom solicitado"; fi
+}
+# escribe el estado del failover donde LocalCA/panel lo puedan leer
+lca_estado(){
+  lca_hay || return 0
+  { printf 'estado=%s\n' "$1"; printf 'ip=%s\n' "$2"; printf 'ts=%s\n' "$(date +%s)"; printf 'host=%s\n' "$(tconf host '')"; } > "$LCA_STATUS" 2>/dev/null
+}
+
+# ---------------- publicacion DDNS ----------------
+# genera el inadyn.conf para el proveedor configurado
+genera_inadyn(){
+  prov=$(tconf prov ""); pid=$(prov_inadyn "$prov")
+  host=$(tconf host ""); u=$(tconf cuser ""); p=$(tconf cpass ""); extra=$(tconf cextra "")
+  [ -n "$pid" ] && [ "$pid" != gandi ] || return 1
+  fup=$(N "$(tconf forced_days 7)" 7)
+  {
+    echo "# generado por $NOMBRE $VERSION - no editar a mano"
+    echo "period      = 300"
+    echo "forced-update = $((fup*86400))"
+    echo "cache-dir   = \"$ICache\""
+    echo "checkip-command = \"$YO checkip\""
+    if [ "$prov" = custom ]; then
+      echo "custom $host {"
+      echo "  ddns-server = \"$(tconf custom_server '')\""
+      echo "  ddns-path   = \"$(tconf custom_path '')\""
+      [ -n "$u" ] && echo "  username = \"$u\""
+      [ -n "$p" ] && echo "  password = \"$p\""
+      echo "  hostname = \"$host\""
+      echo "}"
+    else
+      echo "provider $pid {"
+      [ -n "$u" ] && echo "  username = \"$u\""
+      [ -n "$p" ] && echo "  password = \"$p\""
+      echo "  hostname = \"$host\""
+      [ -n "$extra" ] && echo "  $extra"
+      echo "}"
+    fi
+  } > "$IConf"
+  chmod 600 "$IConf"
+}
+# empuja via inadyn (una pasada). Devuelve 0 si ok.
+push_inadyn(){
+  genera_inadyn || return 2
+  out=$("$INADYN" --once --foreground -1 --config "$IConf" 2>&1)
+  rc=$?; log "inadyn rc=$rc: $(printf '%s' "$out" | tail -1)"
+  return $rc
+}
+# driver propio: Gandi LiveDNS (PUT del registro A a la IP decidida)
+push_gandi(){
+  key=$(tconf cpass ""); host=$(tconf host ""); ttl=$(N "$(tconf ttl 300)" 300)
+  dom=$(tconf cextra ""); [ -n "$dom" ] || dom="$host"
+  name="@"
+  case "$host" in *.*) case "$host" in *"$dom") name=$(printf '%s' "$host" | sed "s/\.*$dom\$//"); [ -n "$name" ] || name="@";; esac;; esac
+  ip=$(decidir_ip); [ -n "$ip" ] || return 1
+  code=$(curl -fsS -m 20 -o /dev/null -w '%{http_code}' -X PUT \
+    "https://api.gandi.net/v5/livedns/domains/$dom/records/$name/A" \
+    -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+    --data "{\"rrset_ttl\":$ttl,\"rrset_values\":[\"$ip\"]}" 2>/dev/null)
+  log "gandi $name.$dom -> $ip (HTTP $code)"
+  case "$code" in 20*|201) return 0;; *) return 1;; esac
+}
+# empuja con el driver adecuado segun proveedor
+publicar_ddns(){
+  prov=$(tconf prov ""); 
+  case "$prov" in
+    gandi) push_gandi;;
+    "")    return 2;;
+    *)     push_inadyn;;
+  esac
+}
+
+# ---------------- resolucion actual (para el panel) ----------------
+resolver(){ host=$(tconf host ""); [ -n "$host" ] || return; nslookup "$host" 1.1.1.1 2>/dev/null | awk '/^Address/ && NR>2 {print $NF}' | grep -E '^[0-9]' | head -3 | tr '\n' ' '; }
+
+# ---------------- watchdog (cron) ----------------
+watchdog(){
+  bloquear || return
+  prov=$(tconf prov "")
+  if [ -z "$prov" ]; then liberar; return; fi
+  modo=$(tconf modo ambos)
+  nueva=$(decidir_ip)
+  if [ "$modo" != redundancia ] && [ -n "$(tconf backup_ip '')" ]; then
+    salud && est=primario || est=respaldo
+  else
+    est=primario
+  fi
+  prev_ip=$(tstate ip ""); prev_est=$(tstate estado primario)
+  cambio=0; [ "$nueva" != "$prev_ip" ] && cambio=1
+  if [ "$cambio" = 1 ] || [ "$est" != "$prev_est" ]; then
+    publicar_ddns; rc=$?
+    setstate ip "$nueva"; setstate estado "$est"; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"
+    if [ "$est" != "$prev_est" ]; then
+      log "CONMUTACION: $prev_est -> $est (IP $nueva)"
+      lca_estado "$est" "$nueva"; lca_desplegar
+    fi
+  fi
+  liberar
+  datos
+}
+
+# ---------------- datos para el panel ----------------
+datos(){
+  ts=$(date +%s)
+  prov=$(tconf prov ""); host=$(tconf host ""); modo=$(tconf modo ambos)
+  pip=$(tconf primary_ip ""); [ -n "$pip" ] || pip=$(ip_publica)
+  bip=$(tconf backup_ip "")
+  salud && sal=1 || sal=0
+  res=$(resolver)
+  cat_json=$(catalogo | awk -F'|' '{printf "%s{\"k\":\"%s\",\"n\":\"%s\",\"campos\":\"%s\",\"pista\":\"%s\"}", (NR>1?",":""), $1,$2,$4,$5}')
+  publicar "$PAGINA.json" <<FIN
+{"v":"$VERSION","ts":$ts,
+"catalogo":[$cat_json],
+"cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"localca_deploy":$(tconf localca_deploy 1)},
+"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1)},
+"localca":{"hay":$(lca_hay && echo 1 || echo 0),"dominio":"$(esc "$(lca_dominio)")"},
+"inadyn":$([ -x "$INADYN" ] && echo 1 || echo 0)}
+FIN
+}
+
+# guarda la configuracion desde el panel (pares clave:base64 separados por &)
+guardar_cfg(){
+  oi=$IFS; IFS='&'
+  for par in $1; do
+    [ -n "$par" ] || continue
+    k=${par%%:*}; v=$(b64d "${par#*:}")
+    case "$k" in modo|prov|host|cuser|cpass|cextra|health_host|health_type|backup_ip|primary_ip|ttl|localca_deploy|forced_days|custom_server|custom_path|health_timeout) setconf "$k" "$v";; esac
+  done
+  IFS=$oi
+  log "configuracion guardada desde el panel"
+}
+# prueba: publica ahora y reporta
+probar(){ publicar_ddns; rc=$?; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"; log "prueba manual rc=$rc"; datos; }
+
+# ---------------- web / menu / cron / instalar ----------------
+evento_web(){
+  ev="$1"
+  case "$ev" in
+    datos)     datos;;
+    probar)    probar;;
+    watchdog)  watchdog;;
+    buscar)    buscar;;
+    actualizar) actualizar;;
+    cfg_*)     guardar_cfg "$(b64d "${ev#cfg_}")"; datos;;
+  esac
+}
+
+buscar(){
+  tsn=$(date +%s)
+  rem=$(curl -fsSL -m 15 -H "Accept: application/vnd.github.raw" "$APIBASE/version?ref=main&t=$tsn" 2>/dev/null | tr -d ' \r\n')
+  [ -n "$rem" ] || rem=$(curl -fsSL -m 15 "$REPO/dnsfailover.sh?t=$tsn" 2>/dev/null | grep -m1 '^VERSION=' | sed 's/^VERSION=//; s/"//g')
+  hay=0; [ -n "$rem" ] && [ "$rem" != "$VERSION" ] && hay=1
+  publicar buscar.json <<FIN
+{"ts":$tsn,"local":"$VERSION","remoto":"$(esc "$rem")","hay":$hay}
+FIN
+}
+actualizar(){ curl -fsL -m 60 -H "Accept: application/vnd.github.raw" "$APIBASE/instalar.sh?ref=main&t=$(date +%s)" -o "$TMP/inst.sh" 2>/dev/null \
+    || curl -fsL -m 60 "$REPO/instalar.sh" -o "$TMP/inst.sh"; [ -s "$TMP/inst.sh" ] && exec sh "$TMP/inst.sh"; }
+
+borrar_paginas(){
+  for f in /www/user/user*.title; do [ -f "$f" ] || continue
+    if grep -qxF "$PESTANA" "$f" 2>/dev/null; then b=$(echo "$f" | sed 's/\.title$//'); rm -f "$b.asp" "$f"; fi
+  done
+}
+montar(){
+  n=0; while ! mkdir /tmp/panelmenu.lock 2>/dev/null; do n=$((n+1)); [ $n -ge 10 ] && break; sleep 1; done
+  mkdir -p "$WEBDIR"; chmod 755 "$WEBDIR"; borrar_paginas
+  cp "$DIR/comun.js" "$WEBDIR/comun.js" 2>/dev/null; chmod 644 "$WEBDIR/comun.js"
+  cp "$DIR/logo.png" "$WEBDIR/logo.png" 2>/dev/null; chmod 644 "$WEBDIR/logo.png" 2>/dev/null
+  . /usr/sbin/helper.sh
+  am_get_webui_page "$DIR/$PAGINA"
+  if [ "$am_webui_page" = none ]; then rmdir /tmp/panelmenu.lock; echo "No quedan huecos para paginas de addons."; return 1; fi
+  cp "$DIR/$PAGINA" "/www/user/$am_webui_page"; chmod 644 "/www/user/$am_webui_page"
+  echo "$PESTANA" > "/www/user/${am_webui_page%.asp}.title"
+  setstate pagina "$am_webui_page"
+  [ -f /tmp/menuTree.js ] || cp "$MENU" /tmp/menuTree.js
+  umount "$MENU" 2>/dev/null
+  sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
+  linea="{url: \"$am_webui_page\", tabName: \"$PESTANA\"},"
+  awk -v l="$linea" '/index: "menu_GuestNetwork"/{a=1} a && !h && /tab: \[/{print; print l; h=1; next} {print}' /tmp/menuTree.js > "$TMP/menu"
+  grep -qF "$linea" "$TMP/menu" || awk -v l="$linea" '/index: "menu_GuestNetwork"/{a=1} a && !h && /url: "NULL"/{print l; h=1} {print}' /tmp/menuTree.js > "$TMP/menu"
+  if grep -qF "$linea" "$TMP/menu"; then cat "$TMP/menu" > /tmp/menuTree.js; else echo "No he encontrado la seccion del menu."; fi
+  rm -f "$TMP/menu"; chmod 644 /tmp/menuTree.js
+  mount -o bind /tmp/menuTree.js "$MENU"
+  rmdir /tmp/panelmenu.lock
+  log "pagina montada en $am_webui_page"
+}
+quitar_menu(){
+  [ -f /tmp/menuTree.js ] || cp "$MENU" /tmp/menuTree.js
+  umount "$MENU" 2>/dev/null
+  sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
+  mount -o bind /tmp/menuTree.js "$MENU"
+}
+ganchos(){
+  SS="/jffs/scripts/services-start"; SE="/jffs/scripts/service-event"
+  for f in "$SS" "$SE"; do [ -f "$f" ] || { echo '#!/bin/sh' > "$f"; chmod +x "$f"; }; done
+  grep -q "$YO montar" "$SS" || echo "[ -x \"$YO\" ] && sh $YO montar &   # $ID" >> "$SS"
+  grep -q "${ID}_" "$SE" || cat >> "$SE" <<FIN
+echo "\$2" | grep -q "^${ID}_" && { sh $YO event "\${2#${ID}_}" & }   # $ID
+FIN
+  chmod +x "$SS" "$SE"
+}
+cron(){ cru a "$ID" "*/5 * * * * $YO watchdog" 2>/dev/null; }
+en_amtm(){ :; }
+arranque(){ montar; }
+instalar(){ ganchos; cron; montar; datos; echo "$NOMBRE $VERSION instalado. Abre la pestana \302\253$PESTANA\302\273 en la interfaz del router."; }
+desinstalar(){
+  cru d "$ID" 2>/dev/null
+  quitar_menu
+  borrar_paginas
+  sed -i "/# $ID\$/d" /jffs/scripts/services-start /jffs/scripts/service-event 2>/dev/null
+  rm -rf "$WEBDIR" "$TMP"
+  echo "$NOMBRE desinstalado. La configuracion en $DIR se conserva (borrala a mano si quieres)."
+}
+
+case "$1" in
+  instalar)    instalar;;
+  desinstalar) desinstalar;;
+  montar)      montar;;
+  datos)       datos;;
+  watchdog)    watchdog;;
+  checkip)     decidir_ip;;
+  probar)      probar;;
+  buscar)      buscar;;
+  actualizar)  actualizar;;
+  event)       evento_web "$2";;
+  *) echo "uso: $0 {instalar|desinstalar|datos|watchdog|checkip|probar|buscar|actualizar|event <ev>}";;
+esac
