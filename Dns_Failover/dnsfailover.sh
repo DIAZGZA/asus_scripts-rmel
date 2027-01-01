@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.3"
+VERSION="0.1.4"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -107,7 +107,8 @@ salud(){
 a_ip(){
   v="$1"; [ -n "$v" ] || return 0
   case "$v" in *[!0-9.]*) ;; *) printf '%s' "$v"; return 0;; esac   # solo digitos y puntos => ya es IPv4
-  nslookup "$v" 1.1.1.1 2>/dev/null | awk '/^Address/ && NR>2 {print $NF}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1
+  # busybox: la seccion de respuesta va tras "Name:"; la IP es el 3er campo ("Address 1: <IP> [ptr]")
+  nslookup "$v" 1.1.1.1 2>/dev/null | awk '/^Name:/{n=1} n&&/^Address/{print $3}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1
 }
 # decide que IP se debe publicar ahora (usada por inadyn via --cmd)
 decidir_ip(){
@@ -204,7 +205,7 @@ publicar_ddns(){
 }
 
 # ---------------- resolucion actual (para el panel) ----------------
-resolver(){ host=$(tconf host ""); [ -n "$host" ] || return; nslookup "$host" 1.1.1.1 2>/dev/null | awk '/^Address/ && NR>2 {print $NF}' | grep -E '^[0-9]' | head -3 | tr '\n' ' '; }
+resolver(){ host=$(tconf host ""); [ -n "$host" ] || return; nslookup "$host" 1.1.1.1 2>/dev/null | awk '/^Name:/{n=1} n&&/^Address/{print $3}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' '; }
 
 # ---------------- watchdog (cron) ----------------
 watchdog(){
