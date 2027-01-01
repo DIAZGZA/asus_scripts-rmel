@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.6"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.7"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -52,6 +52,7 @@
 <div id="upd" class="pf-q" style="margin-top:4px"></div>
 <div id="estado"></div>
 <div id="cfg"></div>
+<div id="mgmt"></div>
 <div id="reg"></div>
 <div id="pf_msg" role="status"></div>
 </div>
@@ -61,7 +62,18 @@
 <div id="footer"></div>
 <script type="text/javascript">
 var D = null, updTs = 0;
+var RES_MS = 0, resTimer = null, resInit = false;
 function vac(t){ return '<div class="pf-vacio">' + t + '</div>'; }
+function autoSel(){
+	var opts = [[0, "— desactivado —"], [10, "10 segundos"], [30, "30 segundos"], [60, "1 minuto"], [300, "5 minutos"]];
+	return '<select id="f_auto" style="width:170px">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] * 1000 === RES_MS ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("") + '</select>';
+}
+function refrescarResolv(){ PF.id("pf_msg").textContent = "Actualizando resolución DNS…"; PF.orden("dnsfailover_datos"); setTimeout(carga, 1800); }
+function autoResolv(ms){
+	RES_MS = ms; try { localStorage.setItem("dnsfo_res_ms", ms); } catch(e){}
+	if(resTimer){ clearInterval(resTimer); resTimer = null; }
+	if(ms > 0) resTimer = setInterval(refrescarResolv, ms);
+}
 function b64(v){ try { return btoa(unescape(encodeURIComponent(v == null ? "" : v))); } catch(e){ return btoa(v || ""); } }
 function prov(k){ return (D && D.catalogo || []).filter(function(p){ return p.k === k; })[0]; }
 
@@ -69,7 +81,12 @@ function fi(t, v, cls){ return '<div class="pf-fi ' + (cls || "") + '"><div clas
 
 function pintaEstado(j){
 	var e = j.estado, st = e.est || "primario", fo = e.failover_activo;
-	var h = '<div class="pf-card"><h3>Estado</h3>';
+	var cfgOk = !!j.cfg.prov, en = j.cfg.enabled == 1;
+	var estBadge = !cfgOk ? PF.pastilla("SIN CONFIGURAR", "info") : (en ? PF.pastilla("ACTIVO", "ok") : PF.pastilla("EN PAUSA", "off"));
+	var btnTxt = en ? "⏸ Pausar failover" : "▶ Activar failover";
+	var h = '<div class="pf-card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">';
+	h += '<h3 style="margin:0;flex:1">Estado ' + estBadge + ' ' + PF.ayuda("SIN CONFIGURAR: elige un proveedor abajo. EN PAUSA: está configurado pero no tocará el DNS (útil para dejarlo listo sin que actúe). ACTIVO: vigilando y listo para conmutar.") + '</h3>';
+	h += '<input type="button" class="button_gen" id="b_toggle" value="' + btnTxt + '"' + (cfgOk ? '' : ' disabled') + '/></div>';
 	h += '<div class="pf-f">';
 	h += fi("Sirviendo", fo ? PF.pastilla("RESPALDO", "aviso") : PF.pastilla("PRIMARIO", "ok"), fo ? "off" : "ok");
 	h += fi("Salud del primario " + PF.ayuda("Resultado del último chequeo al objetivo primario (la sede/servicio principal)."), e.salud_primario ? PF.pastilla("OK", "ok") : PF.pastilla("caído", "off"), e.salud_primario ? "ok" : "off");
@@ -77,18 +94,49 @@ function pintaEstado(j){
 	var bdisp = e.backup_ip ? (PF.e(e.backup_ip) + (e.backup_resuelto && e.backup_resuelto !== e.backup_ip ? ' <span class="pf-q">→ ' + PF.e(e.backup_resuelto) + '</span>' : '')) : "– (sin definir)";
 	h += fi("Respaldo " + PF.ayuda("A dónde conmuta el DNS si el primario cae. Si pusiste un nombre, se muestra también la IP a la que resuelve ahora mismo."), bdisp);
 	h += '</div>';
-	h += '<div class="pf-q">El host' + (j.cfg.host ? ' <b>' + PF.e(j.cfg.host) + '</b>' : '') + ' resuelve ahora a: <b>' + PF.e(e.resuelve || "— (rellena «Host / FQDN» abajo)") + '</b></div>';
+	// --- resolución DNS por dominio (TRB vs remota) ---
+	var rm = e.resuelve_map || [];
+	h += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">';
+	h += '<b style="flex:1">Resolución DNS actual ' + PF.ayuda("A qué IP resuelve AHORA MISMO cada dominio (preguntando a 1.1.1.1). Te dice si el tráfico va a TRB (casa principal) o a la sede remota de respaldo.") + '</b>';
+	h += '<input type="button" class="button_gen" id="b_resolv" value="↻ Actualizar"/></div>';
+	if(rm.length){
+		h += '<div class="pf-f">';
+		rm.forEach(function(r){
+			var dest = "";
+			if(r.ip && r.ip === e.ip_publica) dest = ' ' + PF.pastilla("→ TRB", "ok");
+			else if(r.ip && e.backup_resuelto && r.ip === e.backup_resuelto) dest = ' ' + PF.pastilla("→ REMOTA", "aviso");
+			h += fi(r.h, PF.e(r.ip || "— (no resuelve)") + dest);
+		});
+		h += '</div>';
+	} else {
+		h += '<div class="pf-q">' + (j.cfg.host ? PF.e(e.resuelve || "— (sin resolver)") : "Rellena «Host / FQDN» abajo para ver la resolución.") + '</div>';
+	}
+	h += '<div class="pf-q" style="margin-top:2px">IP de TRB (esta WAN): <b>' + PF.e(e.ip_publica || "–") + '</b> &nbsp;·&nbsp; IP remota (respaldo): <b>' + PF.e(e.backup_resuelto || e.backup_ip || "– (sin definir)") + '</b></div>';
+	h += '<details class="pf-dp" id="dp_auto"><summary>Auto‑actualizar resolución ' + PF.ayuda("Relee la resolución cada cierto tiempo para ver la conmutación en vivo. La preferencia se recuerda en este navegador.") + '</summary><div class="pf-det"><label>Releer cada </label>' + autoSel() + '</div></details>';
 	h += '<div class="pf-q">Última publicación: ' + PF.desde(e.last_ts) +
 		(e.last_rc === 0 ? ' ' + PF.pastilla("ok", "ok") : e.last_rc > 0 ? ' ' + PF.pastilla("incidencia", "off") : '') +
 		(e.last_msg ? ' — ' + PF.e(e.last_msg) : '') + '</div>';
+	if(e.pend_n > 0 && e.pend_est){
+		h += '<div class="pf-q" style="color:#f5c04a">⏳ Confirmando cambio a <b>' + PF.e(e.pend_est === "respaldo" ? "RESPALDO" : "PRIMARIO") + '</b> (' + e.pend_n + '/' + (j.cfg.hist_n || 3) + ' comprobaciones). ' + PF.ayuda("Histéresis en curso: la WAN ha cambiado pero aún no se ha conmutado. Conmutará cuando se alcance el nº de comprobaciones seguidas.") + '</div>';
+	}
 	var av = [];
 	if(!j.cfg.prov) av.push({ n: "info", t: "Sin configurar", d: "Elige un proveedor DDNS y rellena sus datos abajo para empezar." });
 	if(!j.inadyn && j.cfg.prov && j.cfg.prov !== "gandi") av.push({ n: "critico", t: "Falta inadyn", d: "No encuentro /usr/sbin/inadyn en el router; casi todos los proveedores lo usan (Gandi no)." });
 	if(j.cfg.prov && (j.cfg.modo !== "redundancia") && !j.cfg.backup_ip) av.push({ n: "aviso", t: "Failover sin IP de respaldo", d: "Has elegido failover pero no hay IP de respaldo: no habrá a dónde conmutar." });
+	if(cfgOk && !en) av.push({ n: "aviso", t: "En pausa", d: "Está configurado pero desactivado: no tocará el DNS. Pulsa «Activar failover» cuando quieras que empiece a vigilar." });
 	h += PF.avisos(av, "Todo listo.");
 	h += '<div class="pf-q">LocalCA: ' + (j.localca.hay ? ('detectado · dominio <b>' + PF.e(j.localca.dominio || "¿?") + '</b>' + (j.cfg.localca_deploy ? ' · desplegará el certificado al conmutar' : '')) : 'no detectado (la integración de certificados queda desactivada)') + '</div>';
 	h += '</div>';
 	PF.id("estado").innerHTML = h;
+	var bt = PF.id("b_toggle"); if(bt) bt.onclick = function(){ toggleEnable(en); };
+	var br = PF.id("b_resolv"); if(br) br.onclick = refrescarResolv;
+	if(!resInit){ resInit = true; var sv = 0; try { sv = parseInt(localStorage.getItem("dnsfo_res_ms") || "0", 10) || 0; } catch(ex){} if(sv > 0) autoResolv(sv); }
+	var fa = PF.id("f_auto"); if(fa) fa.onchange = function(){ autoResolv(parseInt(this.value, 10) * 1000); };
+}
+function toggleEnable(isOn){
+	PF.id("pf_msg").textContent = isOn ? "Pausando el failover…" : "Activando el failover…";
+	PF.orden("dnsfailover_" + (isOn ? "deshabilitar" : "habilitar"));
+	setTimeout(carga, 2500);
 }
 
 function row(lbl, inner, tip){ return '<div class="pf-row"><label>' + PF.e(lbl) + (tip ? PF.ayuda(tip) : "") + '</label>' + inner + '</div>'; }
@@ -123,6 +171,8 @@ function pintaCfg(j){
 		"La IP que se publica cuando todo va bien. Déjala VACÍA para usar automáticamente la IP pública (WAN) de este router — es lo habitual. Rellénala solo si quieres forzar una IP primaria fija (p. ej. IP estática o la de otro equipo).");
 	h += row("TTL (Gandi)", inp("f_ttl", c.ttl, "300"),
 		"Tiempo de vida del registro DNS en segundos, SOLO cuando el proveedor es Gandi. Más bajo (p. ej. 120‑300) = la conmutación se propaga antes, pero genera más consultas DNS. 300 es un buen punto medio.");
+	h += row("Confirmaciones antes de conmutar", inp("f_histn", c.hist_n, "3"),
+		"HISTÉRESIS: nº de comprobaciones SEGUIDAS que deben coincidir antes de conmutar (y las mismas antes de volver). Evita vaivenes por microcortes de la WAN. La comprobación corre cada 5 min, así que 3 = la fibra debe llevar caída ~15 min sostenidos para pasar a la sede de respaldo, y recuperada ~15 min para volver. Pon 1 si quieres que conmute a la primera (no recomendado).");
 	h += '<div class="pf-row"><label>Desplegar cert con LocalCA ' + PF.ayuda("Si está marcado, al conmutar a la sede de respaldo el addon le pide a LocalCA que despliegue el certificado comodín y recargue Caddy allí, para que HTTPS siga siendo válido. Requiere tener LocalCA instalado (si no, sale en gris).") + '</label><input type="checkbox" id="f_lca"' + (j.cfg.localca_deploy == 1 ? " checked" : "") + (j.localca.hay ? "" : " disabled") + '/></div>';
 	h += '<div style="margin-top:10px"><input type="button" class="button_gen" id="b_save" value="Guardar configuración"/> <input type="button" class="button_gen" id="b_test" value="Probar ahora"/></div>';
 	h += '</div>';
@@ -151,18 +201,66 @@ function pintaLog(j){
 	var rows = (j.log || []).slice().reverse().map(function(l){
 		return '<div style="font-family:Consolas,monospace;font-size:12px;color:#c4cdd1;padding:2px 0;border-bottom:1px solid #2b3337">' + PF.e(PF.hora(l.ts, true)) + ' &nbsp; ' + PF.e(l.m) + '</div>';
 	}).join("");
-	PF.id("reg").innerHTML = '<details class="pf-dp"><summary>Registro ' + PF.ayuda("Últimas acciones del addon: publicaciones en el proveedor, conmutaciones primario↔respaldo, errores y avisos. Lo más reciente, arriba.") + '</summary><div class="pf-det">' + (rows || vac("Sin registro todavía. Configura un proveedor y pulsa «Probar ahora».")) + '</div></details>';
+	var vb = j.cfg.log_detallado == 1;
+	var tools = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'
+		+ '<label style="margin:0;display:flex;align-items:center;gap:4px"><input type="checkbox" id="f_verb"' + (vb ? " checked" : "") + '/> Modo detallado ' + PF.ayuda("Si está activo, el addon anota CADA comprobación (salud de la WAN, decisión e histéresis), no solo las conmutaciones. Útil para diagnosticar; genera más líneas.") + '</label>'
+		+ '<span style="flex:1"></span>'
+		+ '<input type="button" class="button_gen" id="b_logdl" value="⬇ Descargar"/>'
+		+ '<input type="button" class="button_gen" id="b_logclr" value="🗑 Vaciar"/></div>';
+	PF.id("reg").innerHTML = '<details class="pf-dp"><summary>Registro avanzado ' + PF.ayuda("Últimas acciones del addon: publicaciones, conmutaciones, errores y avisos. Lo más reciente, arriba.") + '</summary><div class="pf-det">' + tools + '<div style="max-height:320px;overflow:auto">' + (rows || vac("Sin registro todavía.")) + '</div></div></details>';
+	var v = PF.id("f_verb"); if(v) v.onchange = function(){ setCfgUno("log_detallado", this.checked ? "1" : "0"); };
+	var d = PF.id("b_logdl"); if(d) d.onclick = descargarLog;
+	var c = PF.id("b_logclr"); if(c) c.onclick = vaciarLog;
+}
+function setCfgUno(k, v){ PF.orden("dnsfailover_cfg_" + b64(k + ":" + b64(v))); setTimeout(carga, 1500); }
+function descargarLog(){
+	var txt = (D && D.log || []).map(function(l){ return PF.hora(l.ts, true) + "  " + l.m; }).join("\n");
+	var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt || "(sin registro)"], { type: "text/plain" }));
+	a.download = "dnsfailover-registro.txt"; document.body.appendChild(a); a.click();
+	setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function vaciarLog(){ if(!confirm("¿Vaciar el registro?")) return; PF.id("pf_msg").textContent = "Vaciando registro…"; PF.orden("dnsfailover_logvaciar"); setTimeout(carga, 1500); }
+
+function pintaMgmt(j){
+	var bks = j.backups || [];
+	var h = '<details class="pf-dp"><summary>Copias de seguridad de la configuración ' + PF.ayuda("Guarda y restaura la configuración del addon en el propio router. Los secretos (claves/tokens) NO salen del router. Se conservan las 10 últimas copias.") + '</summary><div class="pf-det">';
+	h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="button" class="button_gen" id="b_bkmk" value="➕ Crear copia ahora"/><input type="button" class="button_gen" id="b_bkdl" value="⬇ Descargar config (sin secretos)"/></div>';
+	if(bks.length){
+		h += '<div class="pf-f">';
+		bks.forEach(function(f){
+			h += '<div class="pf-row" style="align-items:center"><label style="font-family:Consolas,monospace;font-size:12px;flex:1">' + PF.e(f) + '</label><input type="button" class="button_gen" data-bk="' + PF.e(f) + '" value="Restaurar"/></div>';
+		});
+		h += '</div>';
+	} else {
+		h += vac("Aún no hay copias. Pulsa «Crear copia ahora».");
+	}
+	h += '</div></details>';
+	PF.id("mgmt").innerHTML = h;
+	var mk = PF.id("b_bkmk"); if(mk) mk.onclick = crearCopia;
+	var dl = PF.id("b_bkdl"); if(dl) dl.onclick = descargarConf;
+	Array.prototype.forEach.call(PF.id("mgmt").querySelectorAll("[data-bk]"), function(b){ b.onclick = function(){ restaurar(this.getAttribute("data-bk")); }; });
+}
+function crearCopia(){ PF.id("pf_msg").textContent = "Creando copia…"; PF.orden("dnsfailover_confbackup"); setTimeout(carga, 1800); }
+function restaurar(f){ if(!confirm("¿Restaurar la configuración desde «" + f + "»?\nSe sustituirá la configuración actual.")) return; PF.id("pf_msg").textContent = "Restaurando…"; PF.orden("dnsfailover_confrestore_" + b64(f)); setTimeout(carga, 2000); }
+function descargarConf(){
+	var c = (D && D.cfg) || {}, lines = [];
+	for(var k in c){ if(k === "cpass") continue; lines.push(k + "=" + (c[k] == null ? "" : c[k])); }
+	var txt = "# DNS FaiLover - configuración (sin secretos)\n" + lines.join("\n") + "\n";
+	var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" }));
+	a.download = "dnsfailover-config.txt"; document.body.appendChild(a); a.click();
+	setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function pinta(j){
 	D = j;
 	PF.id("c").innerHTML = "DNS FaiLover v" + PF.e(j.v) + " · lectura " + PF.hora(j.ts);
 	pintaEstado(j);
 	pintaCfg(j);
+	pintaMgmt(j);
 	pintaLog(j);
 }
 
 function guardar(){
-	var campos = { modo: "f_modo", prov: "f_prov", host: "f_host", cuser: "f_cuser", cpass: "f_cpass", cextra: "f_cextra", health_host: "f_health", health_type: "f_htype", backup_ip: "f_backup", primary_ip: "f_primary", ttl: "f_ttl" };
+	var campos = { modo: "f_modo", prov: "f_prov", host: "f_host", cuser: "f_cuser", cpass: "f_cpass", cextra: "f_cextra", health_host: "f_health", health_type: "f_htype", backup_ip: "f_backup", primary_ip: "f_primary", ttl: "f_ttl", hist_n: "f_histn" };
 	var parts = [];
 	for(var k in campos){ var el = PF.id(campos[k]); if(!el) continue;
 		if(k === "cpass" && el.value === "") continue;  // vacío = conservar la actual

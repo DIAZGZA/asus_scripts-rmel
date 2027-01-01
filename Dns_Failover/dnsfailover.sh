@@ -9,7 +9,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.6"
+VERSION="0.1.7"
 NOMBRE="DNS FaiLover"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Dns_Failover"
 APIBASE="https://api.github.com/repos/DIAZGZA/asus_scripts-rmel/contents/Dns_Failover"
@@ -129,14 +129,17 @@ a_ip(){
   # busybox: la seccion de respuesta va tras "Name:"; la IP es el 3er campo ("Address 1: <IP> [ptr]")
   nslookup "$v" 1.1.1.1 2>/dev/null | awk '/^Name:/{n=1} n&&/^Address/{print $3}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1
 }
-# decide que IP se debe publicar ahora (usada por inadyn via --cmd)
+# decide que IP se debe publicar ahora (usada por inadyn via --cmd y por los drivers).
+# Usa el ESTADO YA CONFIRMADO por el watchdog (con histeresis), no una lectura instantanea,
+# para que el salto de IP y la conmutacion real vayan siempre sincronizados.
 decidir_ip(){
   modo=$(tconf modo ambos); bip=$(a_ip "$(tconf backup_ip '')")
   pip=$(tconf primary_ip ""); if [ -n "$pip" ]; then pip=$(a_ip "$pip"); else pip=$(ip_publica); fi
   case "$modo" in
     redundancia) printf '%s' "$pip"; return;;
   esac
-  if [ -n "$bip" ] && ! salud; then printf '%s' "$bip"; else printf '%s' "$pip"; fi
+  est=$(tstate estado primario)
+  if [ "$est" = respaldo ] && [ -n "$bip" ]; then printf '%s' "$bip"; else printf '%s' "$pip"; fi
 }
 
 # ---------------- integracion LocalCA ----------------
@@ -268,26 +271,58 @@ publicar_ddns(){
 
 # ---------------- resolucion actual (para el panel) ----------------
 resolver(){ host=$(tconf host ""); [ -n "$host" ] || return; nslookup "$host" 1.1.1.1 2>/dev/null | awk '/^Name:/{n=1} n&&/^Address/{print $3}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' '; }
+# resuelve CADA dominio de la lista por separado -> JSON array [{"h":dom,"ip":ip}]
+resolver_map(){
+  host=$(tconf host ""); [ -n "$host" ] || { printf ''; return; }
+  oi=$IFS; IFS=', '; out=""
+  for d in $host; do
+    [ -n "$d" ] || continue
+    rip=$(nslookup "$d" 1.1.1.1 2>/dev/null | awk '/^Name:/{n=1} n&&/^Address/{print $3}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+    out="$out${out:+,}{\"h\":\"$(esc "$d")\",\"ip\":\"$(esc "$rip")\"}"
+  done
+  IFS=$oi; printf '%s' "$out"
+}
 
 # ---------------- watchdog (cron) ----------------
 watchdog(){
   bloquear || return
   prov=$(tconf prov "")
   if [ -z "$prov" ]; then liberar; return; fi
-  modo=$(tconf modo ambos)
-  nueva=$(decidir_ip)
-  if [ "$modo" != redundancia ] && [ -n "$(tconf backup_ip '')" ]; then
-    salud && est=primario || est=respaldo
+  if [ "$(tconf enabled 1)" != 1 ]; then liberar; return; fi   # en pausa: no toca el DNS
+  modo=$(tconf modo ambos); bip=$(tconf backup_ip "")
+  prev_est=$(tstate estado primario)
+  vb=$(tconf log_detallado 0)
+  # --- decision de estado con HISTERESIS ---
+  # raw = lectura instantanea de salud; solo se "confirma" tras N lecturas seguidas iguales.
+  if [ "$modo" = redundancia ] || [ -z "$bip" ]; then
+    est=primario; setstate pend_est ""; setstate pend_n 0
   else
-    est=primario
+    salud && raw=primario || raw=respaldo
+    [ "$vb" = 1 ] && log "detalle: salud primario=$([ "$raw" = primario ] && echo OK || echo CAIDO), estado actual=$prev_est"
+    if [ "$raw" = "$prev_est" ]; then
+      est="$prev_est"; setstate pend_est ""; setstate pend_n 0          # estable: sin cambio pendiente
+    else
+      thr=$(N "$(tconf hist_n 3)" 3); [ "$thr" -ge 1 ] || thr=3
+      pe=$(tstate pend_est ""); pn=$(N "$(tstate pend_n 0)" 0)
+      if [ "$pe" = "$raw" ]; then pn=$((pn+1)); else pn=1; fi
+      if [ "$pn" -ge "$thr" ]; then
+        est="$raw"; setstate pend_est ""; setstate pend_n 0             # confirmado: conmuta
+      else
+        est="$prev_est"; setstate pend_est "$raw"; setstate pend_n "$pn"
+        log "histeresis: WAN sugiere '$raw' ($pn/$thr); sigo en '$prev_est'"
+      fi
+    fi
   fi
-  prev_ip=$(tstate ip ""); prev_est=$(tstate estado primario)
+  setstate estado "$est"                 # decidir_ip leera este estado confirmado
+  nueva=$(decidir_ip)
+  prev_ip=$(tstate ip "")
+  conm=0; [ "$est" != "$prev_est" ] && conm=1
   cambio=0; [ "$nueva" != "$prev_ip" ] && cambio=1
-  if [ "$cambio" = 1 ] || [ "$est" != "$prev_est" ]; then
+  if [ "$cambio" = 1 ] || [ "$conm" = 1 ]; then
     publicar_ddns; rc=$?
-    setstate ip "$nueva"; setstate estado "$est"; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"
+    setstate ip "$nueva"; setstate last_ts "$(date +%s)"; setstate last_rc "$rc"
     setstate last_msg "$([ "$rc" = 0 ] && echo "Publicado ($est, IP $nueva)" || echo "Error al publicar (código $rc)")"
-    if [ "$est" != "$prev_est" ]; then
+    if [ "$conm" = 1 ]; then
       log "CONMUTACION: $prev_est -> $est (IP $nueva)"
       lca_estado "$est" "$nueva"; lca_desplegar
     fi
@@ -315,9 +350,10 @@ datos(){
   publicar "$PAGINA.json" <<FIN
 {"v":"$VERSION","ts":$ts,
 "catalogo":[$cat_json],
-"cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"localca_deploy":$(tconf localca_deploy 1)},
-"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","backup_resuelto":"$(esc "$brip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
+"cfg":{"modo":"$(esc "$modo")","prov":"$(esc "$prov")","host":"$(esc "$host")","cuser":"$(esc "$(tconf cuser '')")","cpass":$([ -n "$(tconf cpass '')" ] && echo 1 || echo 0),"cextra":"$(esc "$(tconf cextra '')")","health_host":"$(esc "$(tconf health_host '')")","health_type":"$(esc "$(tconf health_type url)")","backup_ip":"$(esc "$bip")","primary_ip":"$(esc "$(tconf primary_ip '')")","ttl":$(N "$(tconf ttl 300)" 300),"hist_n":$(N "$(tconf hist_n 3)" 3),"enabled":$(tconf enabled 1),"log_detallado":$(tconf log_detallado 0),"localca_deploy":$(tconf localca_deploy 1)},
+"estado":{"ip_publica":"$(esc "$pip")","backup_ip":"$(esc "$bip")","backup_resuelto":"$(esc "$brip")","salud_primario":$sal,"resuelve":"$(esc "$res")","failover_activo":$([ "$(tstate estado primario)" = respaldo ] && echo 1 || echo 0),"est":"$(esc "$(tstate estado primario)")","pend_est":"$(esc "$(tstate pend_est '')")","pend_n":$(N "$(tstate pend_n 0)" 0),"resuelve_map":[$(resolver_map)],"last_ts":$(N "$(tstate last_ts 0)" 0),"last_rc":$(N "$(tstate last_rc -1)" -1),"last_msg":"$(esc "$(tstate last_msg '')")"},
 "localca":{"hay":$(lca_hay && echo 1 || echo 0),"dominio":"$(esc "$(lca_dominio)")"},
+"backups":[$(backups_json)],
 "log":[$logj],
 "inadyn":$([ -x "$INADYN" ] && echo 1 || echo 0)}
 FIN
@@ -329,7 +365,7 @@ guardar_cfg(){
   for par in $1; do
     [ -n "$par" ] || continue
     k=${par%%:*}; v=$(b64d "${par#*:}")
-    case "$k" in modo|prov|host|cuser|cpass|cextra|health_host|health_type|backup_ip|primary_ip|ttl|localca_deploy|forced_days|custom_server|custom_path|health_timeout) setconf "$k" "$v";; esac
+    case "$k" in modo|prov|host|cuser|cpass|cextra|health_host|health_type|backup_ip|primary_ip|ttl|hist_n|enabled|log_detallado|localca_deploy|forced_days|custom_server|custom_path|health_timeout) setconf "$k" "$v";; esac
   done
   IFS=$oi
   log "configuracion guardada desde el panel"
@@ -357,8 +393,34 @@ evento_web(){
     watchdog)  watchdog;;
     buscar)    buscar;;
     actualizar) actualizar;;
+    habilitar)    setconf enabled 1; log "failover HABILITADO desde el panel"; datos;;
+    deshabilitar) setconf enabled 0; log "failover DESHABILITADO desde el panel (en pausa)"; datos;;
+    logvaciar)    : > "$LOGF"; log "registro vaciado desde el panel"; datos;;
+    confbackup)   conf_backup; datos;;
+    confrestore_*) conf_restore "$(b64d "${ev#confrestore_}")"; datos;;
     cfg_*)     guardar_cfg "$(b64d "${ev#cfg_}")"; datos;;
   esac
+}
+
+# --- copias de seguridad de la configuracion (en el router, los secretos NO salen) ---
+BKDIR="$DIR/backups"
+conf_backup(){
+  mkdir -p "$BKDIR"; chmod 700 "$BKDIR"
+  f="$BKDIR/conf-$(date +%Y%m%d-%H%M%S).bak"
+  cp "$CONF" "$f" 2>/dev/null && chmod 600 "$f" && log "copia de configuracion creada: $(basename "$f")"
+  # conserva solo las 10 ultimas
+  ls -1t "$BKDIR"/conf-*.bak 2>/dev/null | tail -n +11 | while read -r old; do rm -f "$old"; done
+}
+conf_restore(){
+  f="$BKDIR/$(basename "$1")"
+  case "$f" in "$BKDIR"/conf-*.bak) ;; *) log "restore: nombre invalido"; return 1;; esac
+  [ -f "$f" ] || { log "restore: no existe $(basename "$f")"; return 1; }
+  cp "$f" "$CONF" 2>/dev/null && chmod 600 "$CONF" && log "configuracion restaurada desde $(basename "$f")"
+}
+# lista de copias para el panel (JSON array de nombres)
+backups_json(){
+  b=""; for f in $(ls -1t "$BKDIR"/conf-*.bak 2>/dev/null); do b="$b${b:+,}\"$(esc "$(basename "$f")")\""; done
+  printf '%s' "$b"
 }
 
 buscar(){
