@@ -15,7 +15,7 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <script type="text/javascript" src="/help.js"></script>
-<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.7"></script>
+<script type="text/javascript" charset="utf-8" src="/user/dnsfailover/comun.js?v=0.1.8"></script>
 </head>
 <body onload="inicio();">
 <div id="TopBanner"></div>
@@ -62,7 +62,7 @@
 <div id="footer"></div>
 <script type="text/javascript">
 var D = null, updTs = 0;
-var RES_MS = 0, resTimer = null, resInit = false;
+var RES_MS = 0, resTimer = null, resInit = false, editCfg = false;
 function vac(t){ return '<div class="pf-vacio">' + t + '</div>'; }
 function autoSel(){
 	var opts = [[0, "— desactivado —"], [10, "10 segundos"], [30, "30 segundos"], [60, "1 minuto"], [300, "5 minutos"]];
@@ -174,15 +174,36 @@ function pintaCfg(j){
 	h += row("Confirmaciones antes de conmutar", inp("f_histn", c.hist_n, "3"),
 		"HISTÉRESIS: nº de comprobaciones SEGUIDAS que deben coincidir antes de conmutar (y las mismas antes de volver). Evita vaivenes por microcortes de la WAN. La comprobación corre cada 5 min, así que 3 = la fibra debe llevar caída ~15 min sostenidos para pasar a la sede de respaldo, y recuperada ~15 min para volver. Pon 1 si quieres que conmute a la primera (no recomendado).");
 	h += '<div class="pf-row"><label>Desplegar cert con LocalCA ' + PF.ayuda("Si está marcado, al conmutar a la sede de respaldo el addon le pide a LocalCA que despliegue el certificado comodín y recargue Caddy allí, para que HTTPS siga siendo válido. Requiere tener LocalCA instalado (si no, sale en gris).") + '</label><input type="checkbox" id="f_lca"' + (j.cfg.localca_deploy == 1 ? " checked" : "") + (j.localca.hay ? "" : " disabled") + '/></div>';
-	h += '<div style="margin-top:10px"><input type="button" class="button_gen" id="b_save" value="Guardar configuración"/> <input type="button" class="button_gen" id="b_test" value="Probar ahora"/></div>';
+	h += '<div style="margin-top:10px">'
+		+ '<input type="button" class="button_gen" id="b_edit" value="✏ Editar"/>'
+		+ '<span id="g_edit" style="display:none">'
+		+ '<input type="button" class="button_gen" id="b_save" value="Guardar configuración"/> '
+		+ '<input type="button" class="button_gen" id="b_test" value="Probar ahora"/> '
+		+ '<input type="button" class="button_gen" id="b_cancel" value="Cancelar"/></span>'
+		+ '</div>';
 	h += '</div>';
 	PF.id("cfg").innerHTML = h;
 	PF.id("f_prov").onchange = onProv;
 	PF.id("f_htype").onchange = onHtype;
 	PF.id("b_save").onclick = guardar;
 	PF.id("b_test").onclick = probar;
+	PF.id("b_edit").onclick = function(){ editCfg = true; aplicaModoCfg(); };
+	PF.id("b_cancel").onclick = function(){ editCfg = false; carga(); };
 	onProv();
 	onHtype();
+	aplicaModoCfg();
+}
+// bloquea/desbloquea los campos de Configuración según el modo edición
+function aplicaModoCfg(){
+	var cont = PF.id("cfg"); if(!cont) return;
+	var ctrls = cont.querySelectorAll('input[id^="f_"], select[id^="f_"]');
+	for(var i = 0; i < ctrls.length; i++){
+		if(ctrls[i].id === "f_lca" && !(D && D.localca && D.localca.hay)) { ctrls[i].disabled = true; continue; }
+		ctrls[i].disabled = !editCfg;
+	}
+	var ed = PF.id("b_edit"), ge = PF.id("g_edit");
+	if(ed) ed.style.display = editCfg ? "none" : "";
+	if(ge) ge.style.display = editCfg ? "" : "none";
 }
 
 function onHtype(){
@@ -270,6 +291,7 @@ function guardar(){
 	PF.id("b_save").disabled = true; PF.id("b_save").value = "Guardando…";
 	PF.id("pf_msg").textContent = "Guardando configuración…";
 	PF.orden("dnsfailover_cfg_" + b64(parts.join("&")));
+	editCfg = false;   // al recargar, vuelve a quedar bloqueado
 	setTimeout(carga, 3000);
 }
 function probar(){
