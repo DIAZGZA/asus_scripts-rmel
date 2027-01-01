@@ -6,7 +6,7 @@
 # ==========================================================================
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/sbin:/opt/bin:$PATH
 
-VERSION="0.1.0"
+VERSION="0.1.1"
 NOMBRE="AiMesh Rmel"
 REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/main/Aimesh_Rmel"
 ID="aimeshrmel"
