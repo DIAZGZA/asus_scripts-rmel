@@ -36,6 +36,10 @@ done | sed 's/^,//')
 PMAP=$(for b in /sys/class/net/br0/brif/*; do [ -d "$b" ] || continue; pn=$(cat "$b/port_no" 2>/dev/null); [ -n "$pn" ] || continue; pn=$((pn)) 2>/dev/null; printf '%s:%s ' "$pn" "$(basename "$b")"; done)
 portif(){ for kv in $PMAP; do [ "${kv%%:*}" = "$1" ] && { printf '%s' "${kv#*:}"; return; }; done; }
 arpip(){ awk -v m="$1" 'NR>1 && tolower($4)==tolower(m){print $1; exit}' /proc/net/arp 2>/dev/null; }
+# puerto de subida (backhaul): aquel por el que se aprende la MAC de la puerta de enlace; se excluye de los clientes
+GM=$(awk -v ip="$GW" 'NR>1 && $1==ip{print $4; exit}' /proc/net/arp 2>/dev/null)
+UPPORT=$(brctl showmacs br0 2>/dev/null | awk -v m="$GM" 'NR>1 && tolower($2)==tolower(m){print $1; exit}')
+UPIF=$(portif "$UPPORT")
 
 # ---- clientes WiFi con stats (wl sta_info) ----
 wifi(){ # $1 iface  $2 banda
@@ -62,7 +66,7 @@ WC=$( { wifi "$W24" 2.4G; wifi "$W5" 5G; wifi "$W6" 6G; } | sed 's/^,//')
 WIRED=$(brctl showmacs br0 2>/dev/null | awk 'NR>1 && $3=="no"{print $1" "$2}' | while read -r pno mac; do
   ifn=$(portif "$pno")
   case "$ifn" in eth[0-9]|eth[0-9][0-9]) ;; *) continue;; esac   # solo puertos fisicos (excluye wl0.x y radios no-eth)
-  case "$ifn" in "$W24"|"$W5"|"$W6") continue;; esac             # excluye el puerto del radio (backhaul WiFi)
+  case "$ifn" in "$W24"|"$W5"|"$W6"|"$UPIF") continue;; esac     # excluye radios y el puerto de subida (backhaul)
   printf ',{"mac":"%s","ip":"%s","port":"%s"}' "$(e "$mac")" "$(e "$(arpip "$mac")")" "$(e "$ifn")"
 done | sed 's/^,//')
 
@@ -77,5 +81,5 @@ done | sed 's/^,//')
 ENT=0; [ -d /opt/bin ] && [ -n "$(ls -A /opt/bin 2>/dev/null)" ] && ENT=1
 SVC=$(for p in httpd dropbear dnsmasq wlceventd roamast bsd amas_lib amas_lanctrl cfg_client conn_diag; do pidof "$p" >/dev/null 2>&1 && printf ',"%s"' "$(e "$p")"; done | sed 's/^,//')
 
-printf '{"model":"%s","fw":"%s","remode":%s,"ip":"%s","mac":"%s","up":%s,"gw":"%s","cpu":%s,"memf":%s,"memt":%s,"temp":%s,"ent":%s,"ports":[%s],"wifi":[%s],"wired":[%s],"usb":[%s],"svc":[%s]}' \
-  "$(e "$MODEL")" "$(e "$FW")" "$REMODE" "$(e "$IP")" "$(e "$MAC")" "$UP" "$(e "$GW")" "$(N "$CPU")" "$(N "$MEMF")" "$(N "$MEMT")" "$(N "$TEMP")" "$ENT" "$PORTS" "$WC" "$WIRED" "$USB" "$SVC"
+printf '{"model":"%s","fw":"%s","remode":%s,"ip":"%s","mac":"%s","up":%s,"gw":"%s","uplink":"%s","cpu":%s,"memf":%s,"memt":%s,"temp":%s,"ent":%s,"ports":[%s],"wifi":[%s],"wired":[%s],"usb":[%s],"svc":[%s]}' \
+  "$(e "$MODEL")" "$(e "$FW")" "$REMODE" "$(e "$IP")" "$(e "$MAC")" "$UP" "$(e "$GW")" "$(e "$UPIF")" "$(N "$CPU")" "$(N "$MEMF")" "$(N "$MEMT")" "$(N "$TEMP")" "$ENT" "$PORTS" "$WC" "$WIRED" "$USB" "$SVC"

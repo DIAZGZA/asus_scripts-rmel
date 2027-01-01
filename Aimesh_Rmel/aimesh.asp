@@ -46,6 +46,7 @@
 </a>
 <div style="margin:8px 0 10px" class="splitLine"></div>
 <div class="pf">
+<div id="printhdr"><img src="/user/aimeshrmel/logo.png" alt="AiMesh Rmel"/></div>
 <div class="pf-cab"><div id="c"></div>
 <input type="button" class="button_gen" id="b_act" value="Refrescar"/>
 <input type="button" class="button_gen" id="b_upd" value="Buscar actualización"/>
@@ -135,8 +136,8 @@ function pintaNodo(nd, caps, fwlist){
 	/* backhaul */
 	var bh = d.wifi.filter(function(w){ return caps.indexOf(w.mac.toLowerCase()) >= 0; });
 	var bhtxt = "cableado / desconocido";
-	if(bh.length){ var b = bh[0]; bhtxt = "WiFi " + b.band + " · " + b.rssi + " dBm · " + PF.rate(b.rrx) + " ↓ / " + PF.rate(b.rtx) + " ↑"; }
-	else { var up = d.ports.filter(function(p){ return p.wifi === 0 && p.op === "up" && p["if"] !== "eth0"; }); }
+	if(bh.length){ bh.sort(function(a, b){ return b.rrx - a.rrx; }); var b = bh[0]; bhtxt = "WiFi " + b.band + " · " + b.rssi + " dBm · " + PF.rate(b.rrx) + " ↓ / " + PF.rate(b.rtx) + " ↑"; }
+	else if(d.uplink){ bhtxt = "cable (" + PF.e(d.uplink) + ")"; }
 	h += '<div class="pf-q" style="margin-bottom:6px">Backhaul (enlace con el router): <b>' + PF.e(bhtxt) + '</b> · CPU ' + PF.n(d.cpu) + '% · RAM libre ' + d.memf + '/' + d.memt + ' MiB</div>';
 
 	/* secciones desplegables */

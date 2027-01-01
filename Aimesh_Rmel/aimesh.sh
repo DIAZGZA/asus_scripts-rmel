@@ -15,7 +15,7 @@ TMP="/tmp/$ID"
 WEBDIR="/www/user/$ID"
 YO="$DIR/aimesh.sh"
 PAGINA="aimesh.asp"
-PESTANA="AiMesh"
+PESTANA="Aimesh Rmel"
 MENU="/www/require/modules/menuTree.js"
 AMTM="/jffs/addons/amtm/personalscript.conf"
 CONF="$DIR/aimesh.conf"
@@ -207,6 +207,7 @@ actualizar(){
   for f in aimesh.sh nodeagent.sh aimesh.asp comun.js; do
     curl -fsL -m 30 "$REPO/$f" -o "$DIR/.$f.t" 2>/dev/null && sh -n "$DIR/.$f.t" 2>/dev/null; [ -s "$DIR/.$f.t" ] && mv "$DIR/.$f.t" "$DIR/$f"
   done
+  curl -fsL -m 40 "$REPO/assets/logo.png" -o "$DIR/logo.png" 2>/dev/null
   chmod +x "$DIR/aimesh.sh" "$DIR/nodeagent.sh" 2>/dev/null
   arranque; datos
 }
@@ -218,6 +219,7 @@ montar(){
   n=0; while ! mkdir /tmp/panelmenu.lock 2>/dev/null; do n=$((n+1)); [ $n -ge 10 ] && break; sleep 1; done
   mkdir -p "$WEBDIR"; chmod 755 "$WEBDIR"; borrar_paginas
   cp "$DIR/comun.js" "$WEBDIR/comun.js" 2>/dev/null; chmod 644 "$WEBDIR/comun.js"
+  cp "$DIR/logo.png" "$WEBDIR/logo.png" 2>/dev/null; chmod 644 "$WEBDIR/logo.png" 2>/dev/null
   . /usr/sbin/helper.sh
   am_get_webui_page "$DIR/$PAGINA"
   if [ "$am_webui_page" = none ]; then rmdir /tmp/panelmenu.lock; echo "No quedan huecos para páginas de addons."; return 1; fi
@@ -227,9 +229,11 @@ montar(){
   umount "$MENU" 2>/dev/null
   sed -i "/tabName: \"$PESTANA\"/d" /tmp/menuTree.js
   linea="{url: \"$am_webui_page\", tabName: \"$PESTANA\"},"
-  awk -v l="$linea" '{ if(!h && a && /url: "NULL"|Help & Support/){print l; h=1} print } /index: "menu_Addons"/{a=1}' /tmp/menuTree.js > "$TMP/menu"
-  grep -qF "$linea" "$TMP/menu" || awk -v l="$linea" '{print} !h && /Tools_OtherSettings\.asp/{print l; h=1}' /tmp/menuTree.js > "$TMP/menu"
-  if grep -qF "$linea" "$TMP/menu"; then cat "$TMP/menu" > /tmp/menuTree.js; else echo "No he encontrado dónde añadir la pestaña en el menú."; fi
+  # insertar la pestaña DENTRO de la sección AiMesh de serie (en el menú lateral, debajo de «Mapa de la red»)
+  awk -v l="$linea" '/index: "menu_AiMesh"/{a=1} a && !h && /url: "NULL"/{print l; h=1} {print}' /tmp/menuTree.js > "$TMP/menu"
+  # respaldo: si este firmware no tuviera sección AiMesh, colgarla del menú de red
+  grep -qF "$linea" "$TMP/menu" || awk -v l="$linea" '/index: "menu_GuestNetwork"/{a=1} a && !h && /url: "NULL"/{print l; h=1} {print}' /tmp/menuTree.js > "$TMP/menu"
+  if grep -qF "$linea" "$TMP/menu"; then cat "$TMP/menu" > /tmp/menuTree.js; else echo "No he encontrado la sección AiMesh en el menú."; fi
   rm -f "$TMP/menu"; chmod 644 /tmp/menuTree.js
   mount -o bind /tmp/menuTree.js "$MENU"
   rmdir /tmp/panelmenu.lock
