@@ -1,3 +1,5 @@
-# Documentacion con datos personales/red real: NO publicar en el repo publico.
-# Se genera y se guarda solo en local.
-Dns_Failover/docs/*.pdf
+# El PDF con la red REAL (IPs publicas/privadas, dominios, mapa de servicios):
+# datos personales -> NO publicar. Se genera y se guarda solo en local.
+Dns_Failover/docs/DNS_FaiLover_Documentacion_tecnica.pdf
+# La version SANEADA (plantilla de ejemplo) si se publica:
+#   Dns_Failover/docs/DNS_FaiLover_Guia_red_y_addon.pdf
