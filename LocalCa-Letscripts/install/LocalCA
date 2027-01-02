@@ -12,7 +12,7 @@
 
 ### Variables ###
 readonly SCRIPT_NAME="LocalCA"
-readonly SCRIPT_VERSION="v0.6.1"
+readonly SCRIPT_VERSION="v0.6.2"
 readonly SCRIPT_BRANCH="main"
 readonly SCRIPT_REPO="https://raw.githubusercontent.com/DIAZGZA/asus_scripts-rmel/$SCRIPT_BRANCH/LocalCa-Letscripts"
 readonly SCRIPT_DIR="/jffs/addons/$SCRIPT_NAME.d"
@@ -428,15 +428,15 @@ CaddyRoutes_Json(){
 	[ -f "$CADDY_ROUTES" ] || return 0
 	base="$(Base_Domain)"
 	FIRST=1
-	while IFS='|' read -r host backend scheme sv au ah dom; do
+	while IFS='|' read -r host backend scheme sv au ah dom lan; do
 		[ -z "$host" ] && continue
 		ddisp="${dom:-$base}"
 		if [ "$host" = "@" ]; then fqdn="$ddisp"; else fqdn="$host.$ddisp"; fi
 		[ "$FIRST" = 0 ] && printf ','
 		FIRST=0
 		hasauth=0; [ -n "$au" ] && [ -n "$ah" ] && hasauth=1
-		printf '{"host":"%s","backend":"%s","scheme":"%s","skipverify":%s,"auth":%s,"authuser":"%s","domain":"%s","fqdn":"%s"}' \
-			"$(Json_Escape "$host")" "$(Json_Escape "$backend")" "$scheme" "${sv:-0}" "$hasauth" "$(Json_Escape "$au")" "$(Json_Escape "$ddisp")" "$(Json_Escape "$fqdn")"
+		printf '{"host":"%s","backend":"%s","scheme":"%s","skipverify":%s,"auth":%s,"authuser":"%s","domain":"%s","fqdn":"%s","lanonly":%s}' \
+			"$(Json_Escape "$host")" "$(Json_Escape "$backend")" "$scheme" "${sv:-0}" "$hasauth" "$(Json_Escape "$au")" "$(Json_Escape "$ddisp")" "$(Json_Escape "$fqdn")" "${lan:-0}"
 	done < "$CADDY_ROUTES"
 }
 
@@ -447,6 +447,13 @@ Caddy_GetAuth(){
 	awk -F'|' -v h="$1" -v d="${2:-$gb}" -v b="$gb" '{rd=($7==""?b:$7); if($1==h && rd==d){print $5"\t"$6; exit}}' "$CADDY_ROUTES"
 }
 
+# Devuelve el flag "solo LAN" (8o campo, 0/1) de la ruta de un host+dominio
+Caddy_GetLan(){
+	[ -f "$CADDY_ROUTES" ] || return 0
+	gb="$(Base_Domain)"
+	awk -F'|' -v h="$1" -v d="${2:-$gb}" -v b="$gb" '{rd=($7==""?b:$7); if($1==h && rd==d){print ($8==""?0:$8); exit}}' "$CADDY_ROUTES"
+}
+
 # Genera el Caddyfile desde caddy.routes (+ TLS comodin + 404). Valida antes de aplicar.
 Caddy_Gen(){
 	base="$(Base_Domain)"
@@ -454,7 +461,7 @@ Caddy_Gen(){
 	# Lista de dominios a servir: base + los que aparezcan en las rutas (sin duplicados)
 	doms="$base"
 	if [ -f "$CADDY_ROUTES" ]; then
-		while IFS='|' read -r rh rb rs rsv rau rah rdom; do
+		while IFS='|' read -r rh rb rs rsv rau rah rdom rlan; do
 			[ -z "$rh" ] && continue
 			d="${rdom:-$base}"
 			case " $doms " in *" $d "*) ;; *) doms="$doms $d" ;; esac
@@ -481,14 +488,19 @@ Caddy_Gen(){
 			fi
 			echo ""
 			if [ -f "$CADDY_ROUTES" ]; then
-				while IFS='|' read -r rh rb rs rsv rau rah rdom; do
+				while IFS='|' read -r rh rb rs rsv rau rah rdom rlan; do
 					[ -z "$rh" ] && continue
 					rd="${rdom:-$base}"
 					[ "$rd" = "$dom" ] || continue
 					if [ "$rh" = "@" ]; then fqdn="$dom"; else fqdn="$rh.$dom"; fi
 					mn="h_$(echo "$fqdn" | tr '.-' '__')"
 					echo "	@$mn host $fqdn"
+					[ "$rlan" = "1" ] && echo "	@ext_$mn not remote_ip private_ranges"
 					echo "	handle @$mn {"
+					if [ "$rlan" = "1" ]; then
+						echo "		route {"
+						echo "			respond @ext_$mn \"Solo accesible desde la red local\" 403"
+					fi
 					if [ -n "$rau" ] && [ -n "$rah" ]; then
 						echo "		basic_auth {"
 						echo "			$rau $rah"
@@ -510,6 +522,7 @@ Caddy_Gen(){
 						echo '			header_down Set-Cookie "ingress_session=([^;]*).*" "ingress_session=${1}; Path=/api/hassio_ingress/; HttpOnly; Secure; SameSite=None; Partitioned"'
 						echo "		}"
 					fi
+					[ "$rlan" = "1" ] && echo "		}"
 					echo "	}"
 					echo ""
 				done < "$CADDY_ROUTES"
@@ -550,14 +563,15 @@ Caddy_Add(){
 		https) scheme="https"; sv=0 ;;
 		*) scheme="http"; sv=0 ;;
 	esac
-	au=""; ah=""
+	au=""; ah=""; lan=0
 	if [ -f "$CADDY_ROUTES" ]; then
 		old="$(Caddy_GetAuth "$host" "$ddisp")"; au="$(printf '%s' "$old" | cut -f1)"; ah="$(printf '%s' "$old" | cut -f2)"
+		lan="$(Caddy_GetLan "$host" "$ddisp")"; [ -z "$lan" ] && lan=0
 		awk -F'|' -v h="$host" -v d="$ddisp" -v b="$base" '{rd=($7==""?b:$7); if($1==h && rd==d) next; print}' "$CADDY_ROUTES" > "$CADDY_ROUTES.tmp" 2>/dev/null
 	else
 		: > "$CADDY_ROUTES.tmp"
 	fi
-	printf '%s|%s|%s|%s|%s|%s|%s\n' "$host" "$backend" "$scheme" "$sv" "$au" "$ah" "$dom" >> "$CADDY_ROUTES.tmp"
+	printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$host" "$backend" "$scheme" "$sv" "$au" "$ah" "$dom" "$lan" >> "$CADDY_ROUTES.tmp"
 	mv -f "$CADDY_ROUTES.tmp" "$CADDY_ROUTES"; chmod 600 "$CADDY_ROUTES"
 	if [ "$host" = "@" ]; then _addfqdn="$ddisp"; else _addfqdn="$host.$ddisp"; fi
 	_addmsg="Ruta Caddy: $_addfqdn -> $scheme://$backend"   # se construye ANTES de Caddy_Gen (no son locales: Caddy_Gen pisa fqdn)
@@ -601,6 +615,20 @@ Caddy_AuthOff(){
 	mv -f "$CADDY_ROUTES.tmp" "$CADDY_ROUTES"
 	Caddy_Gen && Caddy_Reload
 	Print_Output true "$PASS" "Basic Auth quitado de $host ($ddisp)"
+}
+
+# Solo LAN/VPN:  $1=host  $2=on|off  [$3=dominio]  (8o campo 0/1; Caddy responde 403 a IPs no privadas)
+Caddy_Lan(){
+	base="$(Base_Domain)"
+	host="$(_Caddy_NormHost "$1")"
+	val=0; case "$2" in on|1|si|yes|true) val=1 ;; esac
+	dom="$(echo "$3" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9.-')"; [ "$dom" = "$base" ] && dom=""; ddisp="${dom:-$base}"
+	{ [ -f "$CADDY_ROUTES" ] && awk -F'|' -v h="$host" -v d="$ddisp" -v b="$base" '{rd=($7==""?b:$7); if($1==h && rd==d) f=1} END{exit f?0:1}' "$CADDY_ROUTES"; } || { Print_Output true "$ERR" "No existe la ruta de $host en $ddisp"; return 1; }
+	awk -F'|' -v h="$host" -v d="$ddisp" -v b="$base" -v v="$val" 'BEGIN{OFS="|"} {rd=($7==""?b:$7); if($1==h && rd==d){ while(NF<8) $(NF+1)=""; $8=v }} {print}' "$CADDY_ROUTES" > "$CADDY_ROUTES.tmp"
+	mv -f "$CADDY_ROUTES.tmp" "$CADDY_ROUTES"; chmod 600 "$CADDY_ROUTES"
+	Caddy_Gen && Caddy_Reload
+	if [ "$host" = "@" ]; then fqdn="$ddisp"; else fqdn="$host.$ddisp"; fi
+	if [ "$val" = 1 ]; then Print_Output true "$PASS" "Ruta $fqdn: SOLO LAN/VPN (bloqueada desde internet)"; else Print_Output true "$PASS" "Ruta $fqdn: abierta (LAN + internet)"; fi
 }
 
 # Escribe el init de Caddy (Entware) idempotente
@@ -1017,6 +1045,7 @@ Run_Action(){
 		caddydel)     Caddy_Del "$A1" "$A2" ;;
 		caddyauth)    Caddy_Auth "$A1" "$A2" "$A3" "$A4" ;;
 		caddyauthoff) Caddy_AuthOff "$A1" "$A2" ;;
+		caddylan)     Caddy_Lan "$A1" "$A2" "$A3" ;;
 		caddyinstall) Caddy_Install ;;
 		backup)       Backup_Create >/dev/null ;;
 		restore)      Backup_Restore "$A1" ;;
@@ -1254,6 +1283,7 @@ case "$1" in
 	caddydel)     Caddy_Del "$2" "$3" ;;
 	caddyauth)    Caddy_Auth "$2" "$3" "$4" "$5" ;;
 	caddyauthoff) Caddy_AuthOff "$2" "$3" ;;
+	caddylan)     Caddy_Lan "$2" "$3" "$4" ;;
 	caddygen)     Caddy_Gen ;;
 	caddystatus)  Caddy_Status_Vars; echo "installed=$CADDY_INSTALLED running=$CADDY_RUNNING ver=$CADDY_VER" ;;
 	capublish)    Caddy_PublishCA "$2" ;;
@@ -1285,7 +1315,7 @@ case "$1" in
 		echo "CA local:  $0 {cainit [nombre]|server <cn> [sans]|client <cn> [pass]|revoke <cn>|crl|list|rootcrt|p12pass <cn>}"
 		echo "Let's Enc: $0 {acmeinstall|acmedns dns_dynu <ClientId> <Secret>|acmeissue <dominio> [extra...]|acmerenew|acmelist}"
 		echo "Proxy:     $0 {proxybackend caddy|npm|none [dir] [reload]|deploy <dominio>}"
-		echo "Caddy:     $0 {caddyinstall|caddyadd <host|@> <ip:puerto> [http|https|https-noverify] [dominio]|caddydel <host> [dominio]|caddyauth <host> <user> <pass> [dominio]|caddyauthoff <host> [dominio]|caddygen|caddystatus}"
+		echo "Caddy:     $0 {caddyinstall|caddyadd <host|@> <ip:puerto> [http|https|https-noverify] [dominio]|caddydel <host> [dominio]|caddyauth <host> <user> <pass> [dominio]|caddyauthoff <host> [dominio]|caddylan <host> <on|off> [dominio]|caddygen|caddystatus}"
 		echo "rootCA web:$0 {capublish [on|off|status]}   # publica el rootCA en https://ca.<dominio>/ para instalarlo en moviles/PC"
 		echo "Copia:     $0 {backup|restore <fichero.tar.gz>}"
 		echo "DNS local: $0 {dnsadd <host> <ip>|dnsdel <host>|dnswildcard <ip|off>|setdomain <dominio>|clients}"

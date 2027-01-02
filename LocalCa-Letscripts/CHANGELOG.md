@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.6.2] - 2027-01-02
+
+### Añadido
+- **Rutas «Solo LAN/VPN» en el proxy Caddy**: cada ruta tiene ahora un botón **Solo LAN / Abrir a internet** (e indicador 🏠 solo LAN / 🌐 internet). Al activarlo, Caddy responde **403 a cualquier IP que no sea privada** (`@ext not remote_ip private_ranges`), de modo que el servicio solo es accesible desde la **red local y por la VPN** (túnel `10.6.0.x`), pero **no desde internet**, aunque el `*.dominio` resuelva públicamente. Ideal para paneles internos (p. ej. un videoportero) que se publican con el comodín pero no deben quedar expuestos. Nuevo 8º campo `lanonly` en `caddy.routes` (retrocompatible), comando `LocalCA caddylan <host> <on|off> [dominio]`, y campo `lanonly` en los datos del panel.
+
 ## [v0.6.1] - 2027-01-02
 
 ### Añadido

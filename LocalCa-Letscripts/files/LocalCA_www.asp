@@ -207,11 +207,15 @@ function lc_renderCaddy(){
 		var authb=r.auth
 			?'<button type="button" class="lc-btn d" onclick="lc_caddyauthoff(\''+ha+'\',\''+da+'\');">Quitar clave</button>'
 			:'<button type="button" class="lc-btn" onclick="lc_caddyauth(\''+ha+'\',\''+da+'\');">Proteger</button>';
+		var lanb=r.lanonly
+			?'<button type="button" class="lc-btn" title="Abrir tambien desde internet" onclick="lc_caddylan(\''+ha+'\',\''+da+'\',\'off\');">Abrir a internet</button>'
+			:'<button type="button" class="lc-btn" title="Restringir a la red local y VPN (bloquea internet)" onclick="lc_caddylan(\''+ha+'\',\''+da+'\',\'on\');">Solo LAN</button>';
+		var lanc=r.lanonly?' <span class="lc-ok" title="Solo accesible desde la red local/VPN">&#127968; solo LAN</span>':' <span style="color:#9fb3c8" title="Accesible desde internet">&#127758; internet</span>';
 		rows+='<tr><td><b>'+lc_esc(fqdn)+'</b></td>'
 			+'<td style="font:12px Consolas,monospace">'+lc_esc(r.backend)+'</td>'
 			+'<td>'+sch+'</td>'
-			+'<td>'+authc+'</td>'
-			+'<td>'+editb+' '+authb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+ha+'\',\''+da+'\');">Quitar</button></td></tr>';
+			+'<td>'+authc+lanc+'</td>'
+			+'<td>'+editb+' '+authb+' '+lanb+' <button type="button" class="lc-btn d" onclick="lc_caddydel(\''+ha+'\',\''+da+'\');">Quitar</button></td></tr>';
 	}
 	if(!rows) rows='<tr><td colspan="5" style="text-align:center;color:#9fb3c8">No hay rutas. Anade una abajo.</td></tr>';
 	$j("#lc_cdbody").html(rows);
@@ -252,6 +256,13 @@ function lc_caddyauth(h,d){
 function lc_caddyauthoff(h,d){
 	if(!confirm("Quitar la proteccion usuario/contrasena de "+lc_cdfqdn(h,d)+"?")) return;
 	lc_action("caddyauthoff|"+h+"|"+(d||''), 8);
+}
+function lc_caddylan(h,d,on){
+	var msg=(on==='on')
+		?"Restringir "+lc_cdfqdn(h,d)+" a la red local y VPN (se bloqueara el acceso desde internet)?"
+		:"Abrir "+lc_cdfqdn(h,d)+" tambien a internet?";
+	if(!confirm(msg)) return;
+	lc_action("caddylan|"+h+"|"+on+"|"+(d||''), 8);
 }
 function lc_caddyinstall(){
 	if(!confirm("Instalar Caddy en el router?\nDescargara el binario (~47MB) a /opt, creara el init y abrira el :443 en el firewall.")) return;
