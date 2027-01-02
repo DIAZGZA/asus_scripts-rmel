@@ -4,6 +4,11 @@ Todas las versiones notables de **LocalCA** (for Entware Add-ons · by DIAZGZA).
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [v0.6.1] - 2027-01-02
+
+### Añadido
+- **Botón «↻ Actualizar» en DNS local (split-horizon)**: la tabla de *dispositivos en línea* era una foto fija (se generaba al arrancar o tras cada acción del panel), así que un equipo conectado después no aparecía (p. ej. un NSPanel recién encendido). Ahora la cabecera de la sección tiene un botón **Actualizar** que regenera los datos del panel en el router (relee la tabla ARP y los *leases* de dnsmasq) y refresca la lista al instante, sin cambiar nada más.
+
 ## [v0.5.0] - 2026-12-30
 
 ### Añadido

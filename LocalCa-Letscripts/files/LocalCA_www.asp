@@ -148,6 +148,11 @@ function lc_renderDns(){
 	if(!rows) rows='<tr><td colspan="4" style="text-align:center;color:#9fb3c8">No hay dispositivos en linea.</td></tr>';
 	$j("#lc_dnsbody").html(rows);
 }
+// Refresca la lista de dispositivos en linea (regenera localca_data.js en el router)
+function lc_refresh(){
+	$j("#lc_dnsbody").html('<tr><td colspan="4" style="text-align:center;color:#9fb3c8">Actualizando lista de dispositivos...</td></tr>');
+	lc_action("refresh", 4);
+}
 function lc_dnsadd(idx,ip){
 	var el=document.getElementById('lc_h_'+idx); if(!el) return;
 	var h=(el.value||'').trim(); if(!h){ alert('Escribe un hostname.'); return; }
@@ -498,7 +503,7 @@ function initial(){
 </div>
 
 <div class="lc-sec">
-	<h2>DNS local (split-horizon) &mdash; <span id="lc_dom2" style="font:12px Consolas,monospace;color:#2ee0b0"></span></h2>
+	<h2>DNS local (split-horizon) &mdash; <span id="lc_dom2" style="font:12px Consolas,monospace;color:#2ee0b0"></span> <button type="button" class="lc-btn" style="float:right;font-size:12px" onclick="lc_refresh();">&#8635; Actualizar</button></h2>
 	<div style="font:11px Arial;color:#cfe0ff;margin-bottom:8px">
 		Dispositivos en linea (como la ventana DHCP). Edita el <b>hostname</b> y pulsa <b>Aplicar</b> para que ese nombre resuelva a la IP de la LAN dentro de casa:
 		crea <code style="font-family:Consolas,monospace;color:#ffe58a">address=/host<span id="lc_dom1"></span>/IP</code>. Asi el comodin Let's Encrypt vale tambien en tu red.
